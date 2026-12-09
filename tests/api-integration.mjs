@@ -3,37 +3,60 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {generateKeyPair, exportJWK, SignJWT} from 'jose';
-const {privateKey,publicKey} = await generateKeyPair('RS256');
-const jwk = {...await exportJWK(publicKey), kid:'local-test-key', alg:'RS256'};
-const issuer = 'https://test.cloudflareaccess.com';
-const assertion = await new SignJWT({email:'owner@example.org'}).setIssuer(issuer)
-  .setAudience('local-test-app').setSubject('owner').setExpirationTime('5m')
-  .setProtectedHeader({alg:'RS256',kid:jwk.kid}).sign(privateKey);
-const owner = {'Cf-Access-Jwt-Assertion':assertion};
-const write = {...owner, origin:'https://demo.example','X-Portfolio-Editor':'1'};
+const origin='https://demo.example';
+let owner, write;
+const pending=new Map();
 const [folder] = process.argv.slice(2);
 const mf = new Miniflare({
   modules:true, modulesRoot:resolve('dist/server'), scriptPath:resolve('dist/server/index.js'),
   modulesRules:[{type:'ESModule',include:['**/*.js'],fallthrough:true}],
   compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],
-  d1Databases:['DB'],r2Buckets:['BUCKET'],
-  bindings:{ACCESS_TEAM:'test',ACCESS_AUD:'local-test-app',ADMIN_EMAIL:'owner@example.org'},
-  outboundService: async req => new URL(req.url).href === issuer+'/cdn-cgi/access/certs'
-    ? Response.json({keys:[jwk]}) : new Response(null,{status:404}),
+  d1Databases:['DB'],
+  bindings:{PORTFOLIO_ORIGIN:origin,OWNER_GITHUB_ID:'123',GITHUB_CLIENT_ID:'demo',GITHUB_CLIENT_SECRET:'integration-test-only-secret-of-sufficient-length'},
+  outboundService:async req=>{
+    const url=new URL(req.url);
+    if (url.href==='https://github.com/login/oauth/access_token'){
+      const params=new URLSearchParams(await req.text());
+      const code=params.get('code'),challenge=pending.get(code); pending.delete(code);
+      assert.equal(params.get('client_id'),'demo');
+      assert.equal(params.get('redirect_uri'),origin+'/auth/github/callback');
+      assert.equal(createHash('sha256').update(params.get('code_verifier')).digest('base64url'),challenge);
+      return Response.json({access_token:code});
+    }
+    if(url.href==='https://api.github.com/user')return Response.json(req.headers.get('Authorization')==='Bearer owner'?{id:123,login:'owner'}:{id:124,login:'visitor'});
+    return new Response(null,{status:404});
+  },
   serviceBindings:{ASSETS:async()=>new Response(null,{status:404})}
 });
-const get = (path, options) => mf.dispatchFetch('https://demo.example'+path, options);
+const get = (path, options) => mf.dispatchFetch('https://demo.example'+path, {redirect:'manual',...options});
 try {
   const db = await mf.getD1Database('DB');
   for (const sql of readFileSync('drizzle/0000_right_mojo.sql','utf8').split('--> statement-breakpoint')) await db.prepare(sql.trim()).run();
+  await db.prepare(readFileSync('drizzle/0001_image_chunks.sql','utf8')).run();
+  for (const sql of readFileSync('drizzle/0002_admin_sessions.sql','utf8').split('--> statement-breakpoint')) await db.prepare(sql.trim()).run();
+  const loginPage=await get('/admin'); assert((await loginPage.text()).includes('GitHub로 로그인'));
+  const flow=async (code)=>{
+    const start=await get('/auth/github/start');assert.equal(start.status,303);
+    const url=new URL(start.headers.get('location'));assert.equal(url.hostname,'github.com');
+    assert.equal(url.searchParams.get('scope'),'');assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+    pending.set(code,url.searchParams.get('code_challenge'));
+    const cookie=start.headers.get('set-cookie').split(';')[0];
+    return get('/auth/github/callback?code='+code+'&state='+url.searchParams.get('state'),{headers:{cookie}});
+  };
+  assert.equal((await get('/auth/github/callback?code=orphan')).status,400);
+  assert.equal((await flow('visitor')).status,403);
+  const callback=await flow('owner');assert.equal(callback.status,303);
+  const session=callback.headers.getSetCookie().find(line=>line.startsWith('__Host-hk_session='));
+  assert(session.includes('HttpOnly') && session.includes('Secure'));
+  owner={cookie:session.split(';')[0]};
+  write={...owner,origin,'X-Portfolio-Editor':'1'};
   if (folder) {
     const s=JSON.parse(readFileSync(resolve(folder,'portfolio-backup.json')));
     await db.prepare('INSERT INTO portfolio_documents VALUES (?,?,?,?)').bind('main',JSON.stringify(s.data),s.revision,s.updatedAt).run();
-    const bucket=await mf.getR2Bucket('BUCKET');
+
     for (const m of s.media) {
       const bytes=readFileSync(resolve(folder,'media',m.id));
-      await bucket.put(m.id,bytes);
+      for(let pos=0;pos<bytes.length;pos+=32768) await db.prepare('INSERT INTO portfolio_image_chunks VALUES (?,?,?)').bind(m.id,pos/32768,Array.from(bytes.subarray(pos,pos+32768))).run();
       await db.prepare('INSERT INTO portfolio_media VALUES (?,?,?,?,?,?)').bind(m.id,'migration',m.name,m.mime,m.size,m.created_at).run();
     }
     for (const p of s.data.projects.filter(p=>p.published)) {
@@ -52,15 +75,17 @@ try {
   const backup = await get('/api/admin/migration',{headers:owner});
   assert.equal(backup.status,200);
   const snapshot=await backup.json(); assert.equal(snapshot.format,1);
-  const jpeg=Uint8Array.from([255,216,255,0,0,0,0,0,0,0,0,0]);
+  const jpeg=new Uint8Array(8*1024*1024); jpeg.set([255,216,255]); jpeg[jpeg.length-1]=72;
   const upload=await get('/api/admin/upload',{method:'POST',headers:{...write,'Content-Type':'image/jpeg'},body:jpeg});
   assert.equal(upload.status,201);
   const {src}=await upload.json();
   assert.equal((await get(src)).status,404);
-  assert.equal((await get('/api/admin'+src,{headers:owner})).status,200);
+  const restored=await get('/api/admin'+src,{headers:owner}); assert.equal(restored.status,200); assert.deepEqual(new Uint8Array(await restored.arrayBuffer()),jpeg);
   snapshot.data.profile.bio='local restore QA';
   const saved=await get('/api/admin/content',{method:'PUT',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify(snapshot)});
   assert.equal(saved.status,200);
   assert.equal((await (await get('/api/portfolio')).json()).profile.bio,'local restore QA');
+  assert.equal((await get('/auth/github/logout',{method:'POST',headers:{...owner,origin}})).status,303);
+  assert.equal((await get('/api/admin/content',{headers:owner})).status,401);
   console.log('페이지, 공개 API, 관리자 접근 제어 및 지정한 백업의 상세 페이지·이미지 검증 완료');
 } finally { await mf.dispose(); }

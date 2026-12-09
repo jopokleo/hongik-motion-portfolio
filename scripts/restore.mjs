@@ -35,7 +35,6 @@ console.log('검증 완료 · 작품 %d개 · 이미지 %d개 · 리비전 %d', 
 if (mode === '--verify') process.exit(0);
 
 const config = JSON.parse(readFileSync('wrangler.json', 'utf8'));
-const bucket = config.r2_buckets.find(x => x.binding === 'BUCKET').bucket_name;
 const binding = config.d1_databases.find(x => x.binding === 'DB');
 if (mode === '--remote') assert(!binding.database_id.startsWith('00000000-'), '실제 D1 ID를 설정하세요.');
 const temp = mkdtempSync(join(tmpdir(), 'portfolio-restore-'));
@@ -63,16 +62,41 @@ try {
   const existing = query('SELECT id,name,mime,size,created_at FROM portfolio_media ORDER BY id');
   for (const row of existing) assert.deepEqual(row, snapshot.media.find(item => item.id === row.id), '대상에 다른 이미지 정보가 있습니다.');
   const held = new Set(existing.map(row => row.id));
+  // Group small SQL statements into bounded imports. A conflicting existing
+  // chunk fails the NOT NULL constraint instead of replacing different bytes.
+  const file = join(temp, 'images.sql');
+  let sql = '';
+  const flush = () => {
+    if (!sql) return;
+    writeFileSync(file, sql, {mode:0o600});
+    run(['d1','execute','DB','--file',file,'--yes']);
+    sql = '';
+  };
   for (const row of snapshot.media) {
-    const key = bucket + '/' + row.id;
-    const copy = join(temp, row.id);
-    const get = () => run(['r2','object','get',key,'--file',copy], true);
-    if (get() === null) {
-      run(['r2','object','put',key,'--file',resolve(directory,'media',row.id),'--content-type',row.mime]);
-      assert(get() !== null, '저장한 이미지를 다시 읽지 못했습니다.');
+    const bytes = readFileSync(join(directory,'media',row.id));
+    for (let pos=0;pos<bytes.length;pos+=32768) {
+      const hex=bytes.subarray(pos,pos+32768).toString('hex');
+      sql += 'INSERT INTO portfolio_image_chunks VALUES ('+quote(row.id)+','+(pos/32768)+",X'"+hex+"') ON CONFLICT(media_id,part) DO UPDATE SET bytes=CASE WHEN bytes=excluded.bytes THEN bytes ELSE NULL END;\n";
+      if (sql.length>=4*1024*1024) flush();
     }
-    assert.equal(hash(readFileSync(copy)), files.get(row.id).sha256, '이미지 충돌 또는 손상: ' + row.id);
   }
+  flush();
+  // Verify stored bytes before publishing the document.
+  let lastId = '', lastPart = -1, digest, seen = 0;
+  const finish = () => {
+    if (digest) { assert.equal(digest.digest('hex'), files.get(lastId)?.sha256); seen++; }
+  };
+  for (;;) {
+    const page = query('SELECT media_id,part,hex(bytes) AS data FROM portfolio_image_chunks WHERE (media_id,part)>('+quote(lastId)+','+lastPart+') ORDER BY media_id,part LIMIT 16');
+    if (!page.length) break;
+    for (const row of page) {
+      if (row.media_id !== lastId) { finish(); lastId=row.media_id; lastPart=-1; digest=createHash('sha256'); }
+      assert.equal(row.part,++lastPart);
+      digest.update(Buffer.from(row.data,'hex'));
+    }
+  }
+  finish();
+  assert.equal(seen,files.size);
   const statements = snapshot.media.filter(row => !held.has(row.id)).map(row =>
     'INSERT INTO portfolio_media(id,owner_id,name,mime,size,created_at) VALUES (' +
     [row.id,'migration',row.name,row.mime,row.size,row.created_at].map(quote).join(',') + ');');

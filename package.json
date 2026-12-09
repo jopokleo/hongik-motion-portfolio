@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vinext build",
-    "test": "node --experimental-strip-types --test tests/portfolio.test.mjs tests/access.test.mjs",
+    "test": "node --experimental-strip-types --test tests/portfolio.test.mjs",
     "test:api": "node tests/api-integration.mjs",
     "restore": "node --experimental-strip-types scripts/restore.mjs",
     "deploy": "wrangler deploy --config dist/server/wrangler.json"

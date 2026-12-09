@@ -1,19 +1,15 @@
 import { env } from 'cloudflare:workers';
 import { headers } from 'next/headers';
-import { verifyOwner, type AccessConfig } from './access';
+import { currentAdmin } from './github-login';
 import { type Database } from './repository';
 import { validWriteOrigin } from './auth-policy';
 
 export class HttpError extends Error { constructor(public status:number,message:string){super(message);} }
 export function db(){const binding=(env as unknown as {DB?:Database}).DB;if(!binding)throw new HttpError(503,'저장소를 준비 중입니다. 잠시 후 다시 시도해 주세요.');return binding;}
-export function bucket(){const binding=(env as unknown as {BUCKET?:R2Bucket}).BUCKET;if(!binding)throw new HttpError(503,'이미지 저장소를 사용할 수 없습니다.');return binding;}
+export function mediaDb(){return (env as unknown as {DB:D1Database}).DB;}
 export async function adminIdentity(){
-  const assertion = (await headers()).get('Cf-Access-Jwt-Assertion');
-  if (!assertion) throw new HttpError(401, 'Cloudflare Access 관리자 로그인이 필요합니다.');
-  let user;
-  try { user = await verifyOwner(assertion, env as unknown as AccessConfig); }
-  catch { throw new HttpError(401, '로그인 세션 또는 Cloudflare Access 설정을 확인해 주세요.'); }
-  if (!user) throw new HttpError(403, '등록된 관리자 이메일과 일치하지 않습니다.');
+  const user=await currentAdmin(await headers());
+  if (!user) throw new HttpError(401,'GitHub 관리자 로그인이 필요합니다.');
   return user;
 }
 export function checkWriteRequest(request:Request){

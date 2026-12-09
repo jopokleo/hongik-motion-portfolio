@@ -24,8 +24,9 @@ jobs:
           import {writeFileSync} from 'node:fs';
           const c = JSON.parse(process.env.CONFIG);
           if (!c.d1_databases?.[0]?.database_id || c.d1_databases[0].database_id.startsWith('00000000-') ||
-              !c.r2_buckets?.[0]?.bucket_name || !c.vars?.ACCESS_TEAM || !c.vars?.ACCESS_AUD || !c.vars?.ADMIN_EMAIL)
+              !c.vars?.OWNER_GITHUB_ID || !c.vars?.PORTFOLIO_ORIGIN)
             throw Error('Check WRANGLER_CONFIG_JSON');
+          delete c.r2_buckets;
           writeFileSync('wrangler.json', JSON.stringify(c));
           JS
       - run: npx --no-install tsc --noEmit

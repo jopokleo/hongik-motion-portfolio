@@ -49,3 +49,7 @@ next-env.d.ts
 /portfolio-backup.json
 /media.json
 *.sql.tmp
+
+/apply-free-update.cjs
+
+/apply-github-login.cjs
