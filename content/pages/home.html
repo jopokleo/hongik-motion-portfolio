@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101010">
+    <meta name="robots" content="noindex,nofollow">
+    <title>HONGIK KIM — Motion &amp; 3D Portfolio</title>
+    <meta name="description" content="HONGIK KIM의 영상·모션그래픽·3D 포트폴리오. 홍보영상, 3D, 교육영상 작업을 만나보세요.">
+    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./assets/style.css">
+  </head>
+  <body data-page="home">
+    <a class="skip-link" href="#main">본문 바로가기</a>
+    <div id="site-header"></div>
+    <main id="main">
+      <section class="hero page-shell" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="small-rule"></span> MOTION DESIGN &amp; 3D VISUALS</p>
+          <h1 id="hero-title">Ideas.<br><span>In motion.</span></h1>
+          <p class="hero-description">브랜드의 이야기를 영상으로,<br>상상 속 장면을 3D로 만듭니다.</p>
+          <div class="hero-actions"><a id="hero-play-link" class="showreel-link" href="./gallery/"><span class="showreel-icon" aria-hidden="true">▶</span><span>작업 둘러보기</span></a></div>
+          <div class="hero-disciplines"><span>홍보영상</span><span>3D</span><span>교육영상</span></div>
+        </div>
+        <div class="hero-media"><section id="hero-video" class="hero-video" aria-label="대표 포트폴리오 영상" hidden></section><div id="hero-work" class="hero-visual"></div></div>
+      </section>
+      <section class="page-shell work-section" aria-labelledby="selected-title">
+        <div class="section-heading"><h2 id="selected-title">Selected work<span>선택한 작업</span></h2><div id="home-filters" class="filter-list" aria-label="작품 카테고리"></div></div>
+        <div id="selected-work" class="work-grid selected-grid" aria-live="polite"></div>
+        <div class="work-section-bottom"><span id="home-work-count"></span><a class="quiet-link" href="./gallery/">전체 작업 보기 <span aria-hidden="true">↗</span></a></div>
+      </section>
+      <section class="page-shell home-about" aria-labelledby="home-about-title">
+        <div class="home-about-column"><h2 id="home-about-title">About</h2><h3>영상과 3D,<br>하나의 흐름으로.</h3><p>영상 편집부터 모션그래픽, 3D 비주얼까지.<br>메시지에 맞는 표현 방식을 고민합니다.</p></div>
+        <div class="home-about-column"><h2>Tools</h2><ul id="home-tools" class="home-tools"></ul></div>
+        <div class="home-about-column"><h2>Contact</h2><p id="home-contact-role"></p><div id="home-contact"></div></div>
+      </section>
+    </main>
+    <noscript><p class="page-shell">작품을 보려면 브라우저의 JavaScript를 켜 주세요.</p></noscript>
+    <div id="site-footer"></div>
+    <script src="./assets/app.js" defer></script>
+  </body>
+</html>

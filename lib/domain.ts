@@ -1,0 +1,56 @@
+import { z } from 'zod';
+
+export const safeId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(90);
+const text = (max: number) => z.string().max(max);
+const localImage = z.string().max(300).refine(v => v === '' || /^(?:\/?assets\/images\/[a-zA-Z0-9_.-]+\.(?:webp|png|jpe?g)|\/media\/[a-z0-9-]+\.(?:webp|png|jpg))$/.test(v), '업로드한 이미지 또는 기존 이미지 경로를 선택해 주세요.');
+export const categorySchema = z.object({id:safeId,label:z.string().trim().min(1).max(40),parentId:safeId.nullable().default(null),order:z.number().int().min(0).max(10000).default(0)});
+export const projectSchema = z.object({
+  id:safeId,title:z.string().trim().min(1,'작품명을 입력해 주세요.').max(120),subtitle:text(150).default(''),
+  categories:z.array(safeId).min(1,'카테고리를 선택해 주세요.').max(30),year:text(20).default(''),order:z.number().int().min(0).max(10000),
+  featured:z.boolean(),sample:z.boolean(),published:z.boolean(),cover:localImage,coverAlt:text(500),
+  youtubeUrl:text(1000).refine(v => !v || !!youtubeId(v),'유효한 유튜브 영상 주소를 입력해 주세요.'),
+  summary:text(2000),overview:text(20000),roles:z.array(text(200)).max(40),tools:z.array(text(100)).max(40),
+  process:z.array(z.object({title:text(200),text:text(10000)})).max(30),
+  images:z.array(z.object({src:localImage,alt:text(500),caption:text(1000)})).max(40),
+}).superRefine((p,ctx)=>{if(p.published && !p.cover)ctx.addIssue({code:'custom',path:['cover'],message:'공개하려면 대표 이미지를 등록해 주세요.'});});
+export const profileSchema = z.object({
+  phone:z.string().trim().max(40).refine(v=>!v||(/^\+?[0-9() .-]+$/.test(v)&&v.replace(/\D/g,'').length>=7),'전화번호를 숫자와 하이픈으로 입력해 주세요.').default(''),
+  careerDetails:text(30000).default(''),
+  heroEyebrow:text(120).default('MOTION DESIGN & 3D VISUALS'),
+  heroButtonLabel:text(40).default('대표 영상 보기'),
+  heroDisciplines:z.array(text(40)).max(12,'분야 목록은 최대 12개까지 입력할 수 있습니다.').default(['홍보영상','3D','교육영상']),
+  heroYoutubeUrl:text(1000).refine(v=>!v||!!youtubeId(v),'유효한 유튜브 영상 주소를 입력해 주세요.').default('https://www.youtube.com/watch?v=cuBBdURkeQU'),
+  name:z.string().trim().min(1).max(100),role:text(200),bio:text(10000),tools:z.array(text(100)).max(40),
+  email:z.union([z.literal(''),z.string().email()]),resumeUrl:text(1000).refine(v=>!v||/^https:\/\//.test(v),'이력서는 https 주소로 입력해 주세요.'),draft:z.boolean(),
+  heroTitle1:text(40).default('Ideas.'),heroTitle2:text(40).default('In motion.'),
+  heroDescription:text(500).default('브랜드의 이야기를 영상으로,\n상상 속 장면을 3D로 만듭니다.'),
+});
+export const portfolioSchema = z.object({profile:profileSchema,categories:z.array(categorySchema).max(100),projects:z.array(projectSchema).max(500)}).superRefine((data,ctx)=>{
+  const cats=new Map(data.categories.map(c=>[c.id,c]));
+  if(cats.size!==data.categories.length || cats.has('all'))ctx.addIssue({code:'custom',message:'카테고리 ID가 중복되거나 예약된 값입니다.'});
+  if(new Set(data.projects.map(p=>p.id)).size!==data.projects.length)ctx.addIssue({code:'custom',message:'작품 주소가 중복됩니다.'});
+  for(const c of data.categories)if(c.parentId && (c.parentId===c.id || !cats.has(c.parentId) || cats.get(c.parentId)?.parentId))ctx.addIssue({code:'custom',message:'하위 카테고리는 최상위 카테고리 아래에만 만들 수 있습니다.'});
+  for(const p of data.projects)if(p.categories.some(id=>!cats.has(id)))ctx.addIssue({code:'custom',message:`${p.title}: 사용 중인 카테고리를 먼저 변경해 주세요.`});
+});
+export type Portfolio=z.infer<typeof portfolioSchema>;
+export type Project=z.infer<typeof projectSchema>;
+export type Category=z.infer<typeof categorySchema>;
+export type Profile=z.infer<typeof profileSchema>;
+export function youtubeId(value:string):string|null {
+  const valid=(v:string|null|undefined)=>/^[\w-]{11}$/.test(v||'')?v!:null;
+  if(valid(value))return value;
+  try{const u=new URL(value);if(!['https:','http:'].includes(u.protocol))return null;const h=u.hostname.replace(/^www\./,'');
+    if(h==='youtu.be')return valid(u.pathname.split('/')[1]);
+    if(!['youtube.com','m.youtube.com','youtube-nocookie.com'].includes(h))return null;
+    const parts=u.pathname.split('/').filter(Boolean);return ['embed','shorts','live'].includes(parts[0])?valid(parts[1]):valid(u.searchParams.get('v'));
+  }catch{return null;}
+}
+export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {...data,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order)};}
+export function imageRefs(data:Portfolio,onlyPublic=false){return new Set(data.projects.filter(p=>!onlyPublic||p.published).flatMap(p=>[p.cover,...p.images.map(i=>i.src)]));}
+export function sniffImage(bytes:Uint8Array){
+  if(bytes.length<12)return null;
+  if([137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b))return {mime:'image/png',ext:'png'};
+  if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return {mime:'image/jpeg',ext:'jpg'};
+  if(String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP')return {mime:'image/webp',ext:'webp'};
+  return null;
+}
