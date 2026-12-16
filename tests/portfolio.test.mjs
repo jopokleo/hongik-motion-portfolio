@@ -11,7 +11,7 @@ test('career details preserve multiline text on save and public read',async()=>{
   try{
     const {data}=await readPortfolio(db);
     assert.equal(data.profile.careerDetails,'');
-    const career='회사 · 기간\\n직무\\n프로젝트 A\\n담당 업무\\n사용 도구\\n제작 과정\\n성과 <설명>';
+    const career='회사 · 기간\n직무\n프로젝트 A\n담당 업무\n사용 도구\n제작 과정\n성과 <설명>';
     data.profile.careerDetails=career;
     await savePortfolio(db,portfolioSchema.parse(data),0);
     assert.equal(publicPortfolio((await readPortfolio(db)).data).profile.careerDetails,career);
@@ -28,7 +28,7 @@ test('legacy home profiles gain defaults and edited or hidden hero fields persis
     const {data}=await readPortfolio(db);
     assert.equal(data.profile.heroEyebrow,'MOTION DESIGN & 3D VISUALS');
     assert.deepEqual(data.profile.heroDisciplines,['홍보영상','3D','교육영상']);
-    Object.assign(data.profile,{heroEyebrow:'VIDEO & CGI',heroTitle1:'새 제목',heroTitle2:'두 번째 줄',heroDescription:'첫 문장\\n두 번째 문장',heroButtonLabel:'작품 감상',heroDisciplines:['제품 영상','3D'],heroYoutubeUrl:'https://youtu.be/ABCDEFGHIJK'});
+    Object.assign(data.profile,{heroEyebrow:'VIDEO & CGI',heroTitle1:'새 제목',heroTitle2:'두 번째 줄',heroDescription:'첫 문장\n두 번째 문장',heroButtonLabel:'작품 감상',heroDisciplines:['제품 영상','3D'],heroYoutubeUrl:'https://youtu.be/ABCDEFGHIJK'});
     await savePortfolio(db,data,1);
     assert.deepEqual(publicPortfolio((await readPortfolio(db)).data).profile,data.profile);
     Object.assign(data.profile,{heroEyebrow:'',heroButtonLabel:'',heroDisciplines:[]});
