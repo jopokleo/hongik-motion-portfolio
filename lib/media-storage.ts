@@ -1,5 +1,3 @@
-import {Buffer} from 'node:buffer';
-
 export const chunkBytes = 32 * 1024;
 const pageSize = 16;
 
@@ -29,12 +27,14 @@ export async function storeMedia(db: D1Database, id: string, bytes: Uint8Array,
 export async function readMedia(db: D1Database, id: string, size: number) {
   const out = new Uint8Array(size);
   let offset = 0, part = 0;
-  const query = db.prepare('SELECT part, hex(bytes) AS data FROM portfolio_image_chunks WHERE media_id=? AND part>=? ORDER BY part LIMIT ?');
+  // Read BLOB values directly. HEX() doubles the payload size and requires
+  // an additional CPU-intensive hex-string decode for every image chunk.
+  const query = db.prepare('SELECT part, bytes FROM portfolio_image_chunks WHERE media_id=? AND part>=? ORDER BY part LIMIT ?');
   while (offset < size) {
-    const {results} = await query.bind(id, part, pageSize).all<{part:number; data:string}>();
+    const {results} = await query.bind(id, part, pageSize).all<{part:number; bytes:ArrayBuffer}>();
     if (!results.length) throw Error('Image is incomplete');
     for (const row of results) {
-      const bytes = Buffer.from(row.data,'hex');
+      const bytes = new Uint8Array(row.bytes);
       if (row.part !== part++ || bytes.length !== Math.min(chunkBytes, size-offset)) throw Error('Invalid image chunk');
       out.set(bytes,offset);
       offset += bytes.length;
