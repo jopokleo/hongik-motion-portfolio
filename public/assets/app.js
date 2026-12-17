@@ -76,53 +76,47 @@
     const videoSection = document.querySelector('#hero-video');
     if (videoId && videoSection) {
       const params = new URLSearchParams({autoplay:matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1',mute:'0',enablejsapi:'1',origin:location.origin,loop:'1',playlist:videoId,playsinline:'1',controls:'1',rel:'0',hl:'ko'});
-      videoSection.innerHTML = `<div class="hero-video-player"><iframe src="https://www.youtube-nocookie.com/embed/${videoId}?${esc(params.toString())}" title="대표 포트폴리오 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="hero-video-caption"><span>FEATURED FILM</span><p class="film-help">자동 재생이 차단되면 영상의 ▶ 버튼을 눌러 주세요.</p><a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a></div>`;
+      videoSection.innerHTML = `<div class="hero-video-player"><iframe src="https://www.youtube-nocookie.com/embed/${videoId}?${esc(params.toString())}" title="대표 포트폴리오 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="hero-video-caption"><span>FEATURED FILM</span><a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a></div>`;
       videoSection.hidden = false;
       const iframe = videoSection.querySelector('iframe');
-      const help = videoSection.querySelector('.film-help');
       const auto = params.get('autoplay') === '1';
-      const attachPlayer = () => {
-        if (!iframe.isConnected || !window.YT?.Player) return;
-        function offerPlay(player) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'showreel-link';
-          button.style.cssText = 'padding:10px 18px;cursor:pointer;font-size:14px;line-height:1.5';
-          button.textContent = '▶  소리 켜고 재생';
-          button.addEventListener('click', () => {
-            player.unMute();
-            if (!player.getVolume()) player.setVolume(70);
-            player.playVideo();
-            if (player.getPlayerState() === 1) help.hidden = true;
-          });
-          help.replaceChildren(button);
-          help.hidden = false;
+      function attachPlayer() {
+        if (!auto || !iframe.isConnected || !window.YT?.Player) return;
+        let started = false;
+        let retried = false;
+        function startMuted(player) {
+          if (started || retried || !iframe.isConnected || player.getPlayerState() === 1) return;
+          retried = true;
+          player.mute();
+          player.playVideo();
         }
         new window.YT.Player(iframe, {events:{
           onReady({target}) {
+            if (retried || started || target.getPlayerState() === 1) return;
             target.unMute();
             if (target.getVolume() === 0) target.setVolume(70);
-            if (target.getPlayerState() === 1) help.hidden = true;
-            else {
-              offerPlay(target);
-              if (auto) target.playVideo();
-            }
+            target.playVideo();
+            // Some browsers leave a blocked player cued without firing an event.
+            setTimeout(() => {
+              if (!started && !retried && iframe.isConnected && [-1, 5].includes(target.getPlayerState())) startMuted(target);
+            }, 2500);
           },
-          onAutoplayBlocked({target}) { offerPlay(target); },
-          onStateChange({target,data}) {
-            if (data === 1) {
-              if (target.isMuted() || target.getVolume() === 0) offerPlay(target);
-              else help.hidden = true;
-            }
-          }
+          onAutoplayBlocked({target}) { startMuted(target); },
+          onStateChange({data}) { if (data === 1) started = true; }
         }});
-      };
-      if (window.YT?.Player) attachPlayer();
-      else {
+      }
+      if (auto && window.YT?.Player) attachPlayer();
+      else if (auto) {
         const previous = window.onYouTubeIframeAPIReady;
         window.onYouTubeIframeAPIReady = () => { previous?.(); attachPlayer(); };
         const api = document.createElement('script');
         api.src = 'https://www.youtube.com/iframe_api';
+        api.onerror = () => {
+          if (!iframe.isConnected || window.YT?.Player) return;
+          params.set('mute','1');
+          params.delete('enablejsapi');
+          iframe.src = 'https://www.youtube-nocookie.com/embed/' + videoId + '?' + params;
+        };
         document.head.appendChild(api);
       }
       document.querySelector('#hero-work').hidden = true;
