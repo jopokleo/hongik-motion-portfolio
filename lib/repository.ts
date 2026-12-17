@@ -19,13 +19,14 @@ export async function isPublicMedia(db:Database, src:string):Promise<boolean>{
         AND json_extract(project.value, '$.published') = 1
         AND (
           json_extract(project.value, '$.cover') = ?
+          OR json_extract(project.value, '$.thumbnail') = ?
           OR EXISTS (
             SELECT 1 FROM json_each(project.value, '$.images') AS image
             WHERE json_extract(image.value, '$.src') = ?
           )
         )
     ) AS found
-  `).bind(src,src).first<{found:number}>();
+  `).bind(src,src,src).first<{found:number}>();
   return row?.found===1;
 }
 

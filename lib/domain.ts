@@ -7,7 +7,7 @@ export const categorySchema = z.object({id:safeId,label:z.string().trim().min(1)
 export const projectSchema = z.object({
   id:safeId,title:z.string().trim().min(1,'작품명을 입력해 주세요.').max(120),subtitle:text(150).default(''),
   categories:z.array(safeId).min(1,'카테고리를 선택해 주세요.').max(30),year:text(20).default(''),order:z.number().int().min(0).max(10000),
-  featured:z.boolean(),sample:z.boolean(),published:z.boolean(),cover:localImage,coverAlt:text(500),
+  featured:z.boolean(),sample:z.boolean(),published:z.boolean(),cover:localImage,thumbnail:localImage.optional(),coverAlt:text(500),
   youtubeUrl:text(1000).refine(v => !v || !!youtubeId(v),'유효한 유튜브 영상 주소를 입력해 주세요.'),
   summary:text(2000),overview:text(20000),roles:z.array(text(200)).max(40),tools:z.array(text(100)).max(40),
   process:z.array(z.object({title:text(200),text:text(10000)})).max(30),
@@ -46,7 +46,7 @@ export function youtubeId(value:string):string|null {
   }catch{return null;}
 }
 export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {...data,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order)};}
-export function imageRefs(data:Portfolio,onlyPublic=false){return new Set(data.projects.filter(p=>!onlyPublic||p.published).flatMap(p=>[p.cover,...p.images.map(i=>i.src)]));}
+export function imageRefs(data:Portfolio,onlyPublic=false){return new Set(data.projects.filter(p=>!onlyPublic||p.published).flatMap(p=>[p.cover,...(p.thumbnail?[p.thumbnail]:[]),...p.images.map(i=>i.src)]));}
 export function sniffImage(bytes:Uint8Array){
   if(bytes.length<12)return null;
   if([137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b))return {mime:'image/png',ext:'png'};

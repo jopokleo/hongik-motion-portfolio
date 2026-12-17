@@ -56,7 +56,8 @@
   function categoryLabels(project) { return project.categories.map(id => state.categories.find(item => item.id === id)?.label).filter(Boolean); }
 
   function card(project, index) {
-    return `<article class="work-card"><a class="card-link" href="${projectUrl(project)}" aria-label="${esc(project.title)} 상세 보기${project.sample ? ' — 샘플' : ''}"><div class="card-image"><img src="${esc(asset(project.cover))}" alt="${esc(project.coverAlt || project.title)}" width="1672" height="941" loading="lazy" decoding="async">${project.sample ? '<span class="sample-badge">샘플 이미지</span>' : ''}</div><div class="card-caption"><h3>${esc(project.title)}</h3><div class="card-meta"><span>${esc(categoryLabels(project).join(' / '))}</span>${project.year ? `<span>${esc(project.year)}</span>` : ''}</div>${project.subtitle ? `<p>${esc(project.subtitle)}</p>` : ''}</div><span class="card-arrow" aria-hidden="true">↗</span></a></article>`;
+    const preview = project.thumbnail || (project.cover.startsWith('/media/') ? project.cover + '?thumb=640' : project.cover);
+    return `<article class="work-card"><a class="card-link" href="${projectUrl(project)}" aria-label="${esc(project.title)} 상세 보기${project.sample ? ' — 샘플' : ''}"><div class="card-image"><img src="${esc(asset(preview))}" data-original="${esc(asset(project.cover))}" alt="${esc(project.coverAlt || project.title)}" width="1672" height="941" loading="lazy" decoding="async">${project.sample ? '<span class="sample-badge">샘플 이미지</span>' : ''}</div><div class="card-caption"><h3>${esc(project.title)}</h3><div class="card-meta"><span>${esc(categoryLabels(project).join(' / '))}</span>${project.year ? `<span>${esc(project.year)}</span>` : ''}</div>${project.subtitle ? `<p>${esc(project.subtitle)}</p>` : ''}</div><span class="card-arrow" aria-hidden="true">↗</span></a></article>`;
   }
 
   function renderHome() {
@@ -114,12 +115,38 @@
     let active = state.categories.some(item => item.id === requested) ? requested : 'all';
     const filters = document.querySelector('#category-filters');
     filters.innerHTML = state.categories.map(category => `<button type="button" class="filter-button" data-category="${esc(category.id)}" aria-pressed="false">${category.parentId?'↳ ':''}${esc(category.label)} <span>${state.projects.filter(project => matches(project,category.id)).length}</span></button>`).join('');
+    const grid = document.querySelector('#gallery-work');
+    const count = document.querySelector('#work-count');
+    count.setAttribute('aria-live','polite');
+    const controls = document.createElement('div');
+    controls.style.cssText='text-align:center;margin-top:36px';
+    const more = document.createElement('button');
+    more.className='solid-link';
+    more.type='button';
+    more.setAttribute('aria-controls','gallery-work');
+    controls.append(more);
+    grid.after(controls);
+    let results = [], shown = 0;
+    function appendPage() {
+      const batch = results.slice(shown, shown + 12);
+      grid.insertAdjacentHTML('beforeend', batch.map(card).join(''));
+      shown += batch.length;
+      controls.hidden = shown >= results.length;
+      more.textContent = '작품 더 보기 (' + shown + ' / ' + results.length + ')';
+      count.textContent = (shown < results.length ? shown + ' / ' : '') + results.length + '개 작업';
+    }
+    more.addEventListener('click', () => {
+      const first = shown;
+      appendPage();
+      grid.children[first]?.querySelector('a')?.focus({preventScroll:true});
+    });
     const applyFilter = (id, push = false) => {
       active = state.categories.some(item => item.id === id) ? id : 'all';
       filters.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.category === active)));
       const projects = state.projects.filter(project => matches(project,active));
-      document.querySelector('#gallery-work').innerHTML = projects.length ? projects.map(card).join('') : '<div class="empty-state"><p>이 카테고리의 작업을 준비하고 있습니다.</p></div>';
-      document.querySelector('#work-count').textContent = `${projects.length}개 작업`;
+      results = projects; shown = 0;
+      grid.innerHTML = projects.length ? '' : '<div class="empty-state"><p>이 카테고리의 작업을 준비하고 있습니다.</p></div>';
+      appendPage();
       document.querySelector('#sample-note').hidden = !projects.some(project => project.sample);
       if (push) { const next = new URL(window.location.href); if (active === 'all') next.searchParams.delete('category'); else next.searchParams.set('category', active); history.pushState({}, '', next); }
     };
@@ -197,6 +224,14 @@
     document.querySelector('#retry-load')?.addEventListener('click', () => window.location.reload());
   }
 
+  document.addEventListener('error', event => {
+    const img = event.target;
+    if (img instanceof HTMLImageElement && img.dataset.original) {
+      const original = img.dataset.original;
+      delete img.dataset.original;
+      if (img.src !== original) img.src = original;
+    }
+  }, true);
   renderChrome();
   fetch(url('api/portfolio'), { cache: 'no-store' }).then(response => { if (!response.ok) throw new Error('Content unavailable'); return response.json(); }).then(data => {
     if (!data.profile || !Array.isArray(data.projects) || !Array.isArray(data.categories)) throw new Error('Invalid content');

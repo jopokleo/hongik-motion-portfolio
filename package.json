@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vinext build",
+    "build": "node scripts/legacy-covers.mjs && vinext build",
     "test": "node --experimental-strip-types --test tests/portfolio.test.mjs",
     "test:api": "node tests/api-integration.mjs",
     "restore": "node --experimental-strip-types scripts/restore.mjs",
