@@ -75,9 +75,56 @@
     const videoId = youtubeId(profile.heroYoutubeUrl);
     const videoSection = document.querySelector('#hero-video');
     if (videoId && videoSection) {
-      const params = new URLSearchParams({autoplay:matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1',mute:'1',loop:'1',playlist:videoId,playsinline:'1',controls:'1',rel:'0',hl:'ko'});
-      videoSection.innerHTML = `<div class="hero-video-player"><iframe src="https://www.youtube-nocookie.com/embed/${videoId}?${esc(params.toString())}" title="대표 포트폴리오 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="hero-video-caption"><span>FEATURED FILM</span><p>소리는 영상의 음량 버튼으로 켤 수 있어요. 재생되지 않으면 ▶ 버튼을 눌러 주세요.</p><a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a></div>`;
+      const params = new URLSearchParams({autoplay:matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1',mute:'0',enablejsapi:'1',origin:location.origin,loop:'1',playlist:videoId,playsinline:'1',controls:'1',rel:'0',hl:'ko'});
+      videoSection.innerHTML = `<div class="hero-video-player"><iframe src="https://www.youtube-nocookie.com/embed/${videoId}?${esc(params.toString())}" title="대표 포트폴리오 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="hero-video-caption"><span>FEATURED FILM</span><p class="film-help">자동 재생이 차단되면 영상의 ▶ 버튼을 눌러 주세요.</p><a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a></div>`;
       videoSection.hidden = false;
+      const iframe = videoSection.querySelector('iframe');
+      const help = videoSection.querySelector('.film-help');
+      const auto = params.get('autoplay') === '1';
+      const attachPlayer = () => {
+        if (!iframe.isConnected || !window.YT?.Player) return;
+        function offerPlay(player) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'showreel-link';
+          button.style.cssText = 'padding:10px 18px;cursor:pointer;font-size:14px;line-height:1.5';
+          button.textContent = '▶  소리 켜고 재생';
+          button.addEventListener('click', () => {
+            player.unMute();
+            if (!player.getVolume()) player.setVolume(70);
+            player.playVideo();
+            if (player.getPlayerState() === 1) help.hidden = true;
+          });
+          help.replaceChildren(button);
+          help.hidden = false;
+        }
+        new window.YT.Player(iframe, {events:{
+          onReady({target}) {
+            target.unMute();
+            if (target.getVolume() === 0) target.setVolume(70);
+            if (target.getPlayerState() === 1) help.hidden = true;
+            else {
+              offerPlay(target);
+              if (auto) target.playVideo();
+            }
+          },
+          onAutoplayBlocked({target}) { offerPlay(target); },
+          onStateChange({target,data}) {
+            if (data === 1) {
+              if (target.isMuted() || target.getVolume() === 0) offerPlay(target);
+              else help.hidden = true;
+            }
+          }
+        }});
+      };
+      if (window.YT?.Player) attachPlayer();
+      else {
+        const previous = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => { previous?.(); attachPlayer(); };
+        const api = document.createElement('script');
+        api.src = 'https://www.youtube.com/iframe_api';
+        document.head.appendChild(api);
+      }
       document.querySelector('#hero-work').hidden = true;
       const playLink = document.querySelector('#hero-play-link');
       playLink.href = 'https://www.youtube.com/watch?v=' + videoId;
@@ -90,7 +137,7 @@
     const featured = state.projects.filter(project => project.featured);
     const items = (featured.length ? featured : state.projects).slice(0, 3);
     const hero = items[0];
-    document.querySelector('#hero-work').innerHTML = hero ? `<a class="hero-frame" href="${projectUrl(hero)}" aria-label="${esc(hero.title)} 상세 보기"><img src="${esc(asset(hero.cover))}" alt="${esc(hero.coverAlt || hero.title)}" width="1672" height="941" fetchpriority="high"><div class="hero-frame-top"><span>FEATURED VISUAL / 01</span><span class="hero-arrow" aria-hidden="true">↗</span></div><div class="hero-frame-bottom"><div><span class="hero-project-type">${esc(categoryLabels(hero).join(' / '))}</span><h2>${esc(hero.subtitle || hero.title)}</h2></div>${hero.sample ? '<span class="sample-badge">샘플 이미지 · 실제 작업물 아님</span>' : ''}</div></a><div class="hero-footnote"><span>VISUAL STORYTELLING</span><span>01 — ${String(state.projects.length).padStart(2, '0')}</span></div>` : '<div class="empty-state"><p>첫 작업을 준비하고 있습니다.</p></div>';
+    if (!videoId) document.querySelector('#hero-work').innerHTML = hero ? `<a class="hero-frame" href="${projectUrl(hero)}" aria-label="${esc(hero.title)} 상세 보기"><img src="${esc(asset(hero.cover))}" alt="${esc(hero.coverAlt || hero.title)}" width="1672" height="941" fetchpriority="high"><div class="hero-frame-top"><span>FEATURED VISUAL / 01</span><span class="hero-arrow" aria-hidden="true">↗</span></div><div class="hero-frame-bottom"><div><span class="hero-project-type">${esc(categoryLabels(hero).join(' / '))}</span><h2>${esc(hero.subtitle || hero.title)}</h2></div>${hero.sample ? '<span class="sample-badge">샘플 이미지 · 실제 작업물 아님</span>' : ''}</div></a><div class="hero-footnote"><span>VISUAL STORYTELLING</span><span>01 — ${String(state.projects.length).padStart(2, '0')}</span></div>` : '<div class="empty-state"><p>첫 작업을 준비하고 있습니다.</p></div>';
     const filters = document.querySelector('#home-filters');
     filters.innerHTML = state.categories.map(c => `<button type="button" class="filter-button" data-category="${esc(c.id)}" aria-pressed="false">${c.parentId ? '↳ ' : ''}${esc(c.label)}</button>`).join('');
     const renderSelection = id => {

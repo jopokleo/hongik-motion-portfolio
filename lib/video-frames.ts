@@ -1,7 +1,21 @@
 export type Frame={blob:Blob;url:string;time:number|null;name?:string};
 const waitEvent=(v:HTMLVideoElement,name:string)=>new Promise<void>((resolve,reject)=>{const done=()=>{clearTimeout(timer);v.removeEventListener(name,ok);v.removeEventListener('error',fail);};const ok=()=>{done();resolve();};const fail=()=>{done();reject(new Error('영상을 읽을 수 없습니다. H.264 MP4로 변환해 주세요.'));};const timer=setTimeout(fail,15000);v.addEventListener(name,ok,{once:true});v.addEventListener('error',fail,{once:true});});
 export async function seek(v:HTMLVideoElement,time:number){if(Math.abs(v.currentTime-time)<.001&&v.readyState>=2)return;const ready=waitEvent(v,'seeked');v.currentTime=time;await ready;}
-export async function capture(v:HTMLVideoElement):Promise<Frame>{const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;if(!c.width||!c.height)throw new Error('영상이 준비될 때까지 기다려 주세요.');c.getContext('2d')!.drawImage(v,0,0);const blob=await new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(new Error('이미지 생성 실패')),'image/jpeg',.91));return {blob,url:URL.createObjectURL(blob),time:v.currentTime};}
+export async function capture(v:HTMLVideoElement):Promise<Frame>{
+ const c=document.createElement('canvas');
+ if(!v.videoWidth||!v.videoHeight)throw new Error('영상이 준비될 때까지 기다려 주세요.');
+ const scale=Math.min(1,1920/v.videoWidth,1080/v.videoHeight);
+ c.width=Math.max(1,Math.round(v.videoWidth*scale));
+ c.height=Math.max(1,Math.round(v.videoHeight*scale));
+ const ctx=c.getContext('2d')!;
+ ctx.imageSmoothingQuality='high';
+ ctx.drawImage(v,0,0,c.width,c.height);
+ const encode=(type:string)=>new Promise<Blob|null>(done=>c.toBlob(done,type,.92));
+ let blob=await encode('image/webp');
+ if(blob?.type!=='image/webp')blob=await encode('image/jpeg');
+ if(!blob)throw Error('장면을 이미지로 변환하지 못했습니다.');
+ return {blob,url:URL.createObjectURL(blob),time:v.currentTime};
+}
 export async function extractFrames(file:File,progress:(n:number)=>void,signal:AbortSignal){
  const v=document.createElement('video');v.muted=true;v.preload='auto';const url=URL.createObjectURL(file);const frames:Frame[]=[];
  try{const ready=waitEvent(v,'loadeddata');v.src=url;await ready;if(!Number.isFinite(v.duration)||v.duration<.2)throw new Error('영상 길이를 확인할 수 없습니다.');

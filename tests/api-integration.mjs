@@ -75,6 +75,27 @@ try {
   const backup = await get('/api/admin/migration',{headers:owner});
   assert.equal(backup.status,200);
   const snapshot=await backup.json(); assert.equal(snapshot.format,1);
+  // Crossing a 256 KiB boundary, retrying a lost response and guarding a draft.
+  const large=new Uint8Array(256*1024+5);
+  large.set([255,216,255]);large[large.length-1]=73;
+  const key=crypto.randomUUID();
+  const part=(offset,body,headers=write)=>get('/api/admin/upload',{method:'POST',headers:{
+    ...headers,'Content-Type':'image/jpeg','X-Upload-Key':key,'X-Upload-Size':String(large.length),'X-Upload-Offset':String(offset)
+  },body});
+  const start=large.slice(0,262144),tail=large.slice(262144);
+  assert.equal((await part(0,start,{origin,'X-Portfolio-Editor':'1'})).status,401);
+  assert.equal((await part(262144,tail)).status,409);
+  assert.equal((await part(0,new Uint8Array(start.length))).status,415);
+  assert.equal((await part(0,start)).status,202);
+  assert.equal((await part(0,start)).status,202);
+  const complete=await part(262144,tail);
+  assert.equal(complete.status,201);
+  const uploaded=(await complete.json()).src;
+  assert.equal((await (await part(262144,tail)).json()).src,uploaded);
+  assert.equal((await get(uploaded)).status,404);
+  const full=await get('/api/admin'+uploaded,{headers:owner});
+  assert.deepEqual(new Uint8Array(await full.arrayBuffer()),large);
+  console.log('Segment retry, access control and byte comparison passed');
   const jpeg=new Uint8Array(8*1024*1024); jpeg.set([255,216,255]); jpeg[jpeg.length-1]=72;
   const upload=await get('/api/admin/upload',{method:'POST',headers:{...write,'Content-Type':'image/jpeg'},body:jpeg});
   assert.equal(upload.status,201);

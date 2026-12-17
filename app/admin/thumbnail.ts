@@ -1,3 +1,4 @@
+import {sendPhoto} from './upload-client';
 // Keep full-size uploads unchanged, including transparency and metadata.
 export async function uploadThumbnail(file:Blob):Promise<string|undefined>{
   try {
@@ -14,9 +15,6 @@ export async function uploadThumbnail(file:Blob):Promise<string|undefined>{
     }finally{bitmap.close();}
     const blob=await new Promise<Blob|null>(done=>canvas.toBlob(done,'image/webp',0.84));
     if(!blob || blob.type!=='image/webp' || blob.size>=file.size)return;
-    const response=await fetch('/api/admin/upload',{method:'POST',headers:{
-      'Content-Type':'image/webp','X-Portfolio-Editor':'1','X-File-Name':'preview-640.webp'
-    },body:blob});
-    if(response.ok)return (await response.json() as {src:string}).src;
+    return await sendPhoto(blob,'preview-640.webp',()=>{});
   }catch{ /* The original remains usable if the browser lacks WebP support. */ }
 }

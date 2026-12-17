@@ -1,6 +1,7 @@
 'use client';
 import {uploadThumbnail} from './thumbnail';
-import {useEffect,useState,type ReactNode} from 'react';
+import {preparePhoto,sendPhoto,responseData} from './upload-client';
+import {useRef,useEffect,useState,type ReactNode} from 'react';
 import {Plus,ArrowUp,ArrowDown,ArrowUpRight,Trash2,Save,ImagePlus,Loader2,ChevronLeft} from 'lucide-react';
 import {Tabs,TabsContent,TabsList,TabsTrigger} from '@/components/ui/tabs';
 import {Button} from '@/components/ui/button';
@@ -21,7 +22,7 @@ import PreviousContent from './previous-content';
 
 type Snapshot={data:Portfolio;revision:number;updatedAt:string|null};
 type Confirm={title:string;body:string;action:()=>void};
-const imageUrl=(path:string)=>path.startsWith('/media/')?'/api/admin'+path:path.startsWith('/')?path:`/${path}`;
+const remoteUrl=(path:string)=>path.startsWith('/media/')?'/api/admin'+path:path.startsWith('/')?path:`/${path}`;
 function Field({label,id,children,hint}:{label:string;id?:string;children:ReactNode;hint?:string}){return <div className="admin-field"><Label htmlFor={id}>{label}</Label>{children}{hint&&<p className="field-hint">{hint}</p>}</div>;}
 function Toggle({label,description,checked,onChange}:{label:string;description:string;checked:boolean;onChange:(v:boolean)=>void}){return <label className="toggle-row"><span><strong>{label}</strong><small>{description}</small></span><Switch checked={checked} onCheckedChange={onChange} aria-label={label}/></label>;}
 
@@ -32,6 +33,49 @@ export default function AdminEditor({initial,email,signOutUrl}:{initial:Snapshot
   const [conflict,setConflict]=useState(false);const [confirm,setConfirm]=useState<Confirm|null>(null);
   const [newCategory,setNewCategory]=useState('');const [newParent,setNewParent]=useState('root');
   const dirty=JSON.stringify(draft)!==JSON.stringify(saved.data);const busy=saving||uploading;
+  const [optimize,setOptimize]=useState(false);
+  const [progress,setProgress]=useState('');
+  type Batch={files:File[];kind:'cover'|'gallery';id:string;index:number;optimize:boolean;prepared?:File};
+  const [pending,setPending]=useState<Batch|null>(null);
+  const local=useRef(new Map<string,string>());
+  function remember(src:string,file:Blob){
+    if(local.current.has(src))return;
+    local.current.set(src,URL.createObjectURL(file));
+  }
+  function listPreview(item:Project){
+    const file=item.thumbnail||item.cover;
+    const persisted=saved.data.projects.find(p=>p.id===item.id);
+    if(local.current.has(item.cover))return imageUrl(item.cover);
+    if(!item.thumbnail&&item.cover.startsWith('/media/')&&persisted?.published&&persisted.cover===item.cover)return item.cover+'?thumb=640';
+    return imageUrl(file);
+  }
+  function imageUrl(path:string){return local.current.get(path)||remoteUrl(path);}
+  useEffect(()=>{const urls=local.current;return()=>{urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();};},[]);
+  useEffect(()=>{
+    const used=new Set(draft.projects.flatMap(p=>[p.cover,...p.images.map(i=>i.src)]));
+    local.current.forEach((url,key)=>{if(!used.has(key)){URL.revokeObjectURL(url);local.current.delete(key);}});
+  },[draft]);
+  const draftKey='hk-editor-v2:'+email;
+  const [ready,setReady]=useState(false);
+  const [restored,setRestored]=useState(false);
+  useEffect(()=>{
+    try{
+      const raw=sessionStorage.getItem(draftKey);
+      if(raw){
+        const previous=JSON.parse(raw);
+        if(previous.revision===initial.revision&&Array.isArray(previous.data?.projects)){
+          setDraft(previous.data);setSelected(previous.selected);setTab(previous.tab||'works');setRestored(true);
+        }else sessionStorage.removeItem(draftKey);
+      }
+    }catch{}finally{setReady(true);}
+  },[]);
+  useEffect(()=>{
+    if(!ready)return;
+    try{
+      if(dirty)sessionStorage.setItem(draftKey,JSON.stringify({data:draft,revision:saved.revision,selected,tab}));
+      else sessionStorage.removeItem(draftKey);
+    }catch{}
+  },[ready,draft,dirty,selected,tab,draftKey,saved.revision]);
   const project=draft.projects.find(p=>p.id===selected);
   useEffect(()=>{const fn=(event:BeforeUnloadEvent)=>{if(dirty||uploading){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',fn);return()=>window.removeEventListener('beforeunload',fn);},[dirty,uploading]);
   function updateProject(id:string,update:Partial<Project>|((p:Project)=>Project)){setDraft(prev=>({...prev,projects:prev.projects.map(p=>p.id===id?(typeof update==='function'?update(p):{...p,...update}):p)}));}
@@ -41,43 +85,68 @@ export default function AdminEditor({initial,email,signOutUrl}:{initial:Snapshot
     if(!result.success){const issue=result.error.issues[0];const title=issue.path[0]==='projects'?draft.projects[Number(issue.path[1])]?.title||'새 작품':'입력 내용';setError(`${title}: ${issue.message}`);toast.error('필수 항목을 확인해 주세요.');return;}
     setSaving(true);
     try{const response=await fetch('/api/admin/content',{method:'PUT',headers:{'Content-Type':'application/json','X-Portfolio-Editor':'1'},body:JSON.stringify({data:result.data,revision:saved.revision})});
-      const next=await response.json() as Snapshot&{error?:string};if(!response.ok){setConflict(response.status===409);throw new Error(next.error||'저장하지 못했습니다.');}
-      setSaved(next);setDraft(next.data);setConflict(false);toast.success('저장했습니다. 포트폴리오에 반영됩니다.');
-    }catch(e){setError(e instanceof Error?e.message:'저장하지 못했습니다. 입력 내용은 유지됩니다.');}finally{setSaving(false);}
+      setConflict(response.status===409);const next=await responseData<Snapshot>(response);
+      setRestored(false);setSaved(next);setDraft(next.data);setConflict(false);toast.success('저장했습니다. 포트폴리오에 반영됩니다.');
+    }catch(e){setError('변경 내용 저장 실패 · '+(e instanceof Error?e.message:'입력 내용은 유지됩니다.'));}finally{setSaving(false);}
   }
-  async function reload(){setSaving(true);try{const res=await fetch('/api/admin/content',{cache:'no-store'});const data=await res.json() as Snapshot&{error?:string};if(!res.ok)throw new Error(data.error);setSaved(data);setDraft(data.data);setSelected(data.data.projects[0]?.id||null);setError('');setConflict(false);toast.success('최신 내용을 불러왔습니다.');}catch(e){setError(e instanceof Error?e.message:'불러오지 못했습니다.');}finally{setSaving(false);}}
+  async function reload(){setSaving(true);try{const res=await fetch('/api/admin/content',{cache:'no-store'});const data=await res.json() as Snapshot&{error?:string};if(!res.ok)throw new Error(data.error);setSaved(data);setPending(null);setRestored(false);setDraft(data.data);setSelected(data.data.projects[0]?.id||null);setError('');setConflict(false);toast.success('최신 내용을 불러왔습니다.');}catch(e){setError(e instanceof Error?e.message:'불러오지 못했습니다.');}finally{setSaving(false);}}
   function addProject(){const id=`work-${crypto.randomUUID()}`;const value:Project={id,title:'',subtitle:'',categories:draft.categories[0]?[draft.categories[0].id]:[],year:'',order:Math.min(10000,Math.max(0,...draft.projects.map(p=>p.order))+1),featured:false,sample:false,published:false,cover:'',coverAlt:'',youtubeUrl:'',summary:'',overview:'',roles:[],tools:[],process:[],images:[]};setDraft(prev=>({...prev,projects:[...prev.projects,value]}));setSelected(id);setTab('works');}
-  async function upload(files:FileList|null,kind:'cover'|'gallery',id:string){if(!files?.length)return;setError('');setUploading(true);
-    try{const chosen=kind==='cover'?[files[0]]:Array.from(files);if(kind==='gallery'&&(project?.images.length||0)+chosen.length>40)throw new Error('작업 사진은 최대 40장까지 등록할 수 있습니다.');
-      for(const file of chosen){if(file.size>8*1024*1024)throw new Error(`${file.name}: 이미지 한 장은 8MB 이하여야 합니다.`);if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('JPG, PNG, WebP 이미지만 선택해 주세요.');
-        const res=await fetch('/api/admin/upload',{method:'POST',headers:{'Content-Type':file.type,'X-Portfolio-Editor':'1','X-File-Name':encodeURIComponent(file.name)},body:file});const result=await res.json() as {src:string;error?:string};if(!res.ok)throw new Error(result.error||'이미지를 업로드하지 못했습니다.');
-        const thumbnail=kind==='cover'?await uploadThumbnail(file):undefined;
-        updateProject(id,p=>kind==='cover'?{...p,cover:result.src,thumbnail,coverAlt:file.name.replace(/\.[^.]+$/,'')}:{...p,images:[...p.images,{src:result.src,alt:file.name.replace(/\.[^.]+$/,''),caption:''}]});
-      }toast.success('사진을 추가했습니다. 저장하면 사이트에 반영됩니다.');
-    }catch(e){setError(e instanceof Error?e.message:'업로드하지 못했습니다.');}finally{setUploading(false);}
+  async function upload(files:FileList|null,kind:'cover'|'gallery',id:string){
+    if(!files?.length)return;
+    if(pending){setError('먼저 중단된 전송을 재시도하거나 남은 전송을 취소해 주세요.');return;}
+    await runBatch({files:kind==='cover'?[files[0]]:Array.from(files),kind,id,index:0,optimize});
+  }
+  async function runBatch(job:Batch){
+    const {id,kind,files}=job;
+    const target=draft.projects.find(p=>p.id===id);
+    if(!target){setPending(null);setError('작품이 삭제되어 전송을 취소했습니다.');return;}
+    if(kind==='gallery'&&target.images.length+files.length-job.index>40){setError('작업 사진은 최대 40장까지 등록할 수 있습니다.');return;}
+    setPending(null);setError('');setUploading(true);
+    try{
+      while(job.index<files.length){
+        const file=files[job.index];
+        const label='사진 '+(job.index+1)+' / '+files.length+' · ';
+        setProgress(label+'준비 중');
+        job.prepared??=await preparePhoto(file,job.optimize);
+        const image=job.prepared;
+        const src=await sendPhoto(image,image.name,percent=>setProgress(label+percent));
+        if(kind==='cover')setProgress('대표 이미지 준비 중');
+        const thumbnail=kind==='cover'?await uploadThumbnail(image):undefined;
+        remember(src,image);
+        const alt=file.name.replace(/\.[^.]+$/,'');
+        updateProject(id,p=>kind==='cover'?{...p,cover:src,thumbnail,coverAlt:alt}:{...p,images:[...p.images,{src,alt,caption:''}]});
+        job.index++;job.prepared=undefined;
+      }
+      toast.success('사진을 추가했습니다. 저장하면 사이트에 반영됩니다.');
+    }catch(e){
+      setPending(job);
+      setError('사진 '+(job.index+1)+' / '+files.length+' · '+files[job.index].name+' 전송 실패 · '+(e instanceof Error?e.message:'다시 시도해 주세요.'));
+    }finally{setProgress('');setUploading(false);}
   }
   function shiftImage(index:number,direction:number){if(!project)return;updateProject(project.id,p=>{const images=[...p.images];[images[index],images[index+direction]]=[images[index+direction],images[index]];return {...p,images};});}
   function addCategory(){const label=newCategory.trim();if(!label)return;setDraft(prev=>({...prev,categories:[...prev.categories,{id:`category-${crypto.randomUUID()}`,label,parentId:newParent==='root'?null:newParent,order:Math.min(10000,Math.max(0,...prev.categories.map(c=>c.order))+1)}]}));setNewCategory('');}
   const categories=[...draft.categories].sort((a,b)=>a.order-b.order);
 
   return <main className="admin-shell"><Toaster theme="dark" richColors position="bottom-right"/>
-    <header className="admin-header"><a className="admin-brand" href="/" target="_blank" rel="noreferrer">hk<span>.</span></a><div><p className="admin-eyebrow">PORTFOLIO STUDIO</p><h1>포트폴리오 관리</h1></div><div className="admin-account"><span>{email}</span><MigrationBackup disabled={dirty||busy}/><form method="post" action={signOutUrl}><button type="submit">로그아웃</button></form></div></header>
+    <header className="admin-header"><a className="admin-brand" href="/" target="_blank" rel="noreferrer">hk<span>.</span></a><div><p className="admin-eyebrow">PORTFOLIO STUDIO</p><h1>포트폴리오 관리</h1></div><div className="admin-account"><span>{email}</span><MigrationBackup disabled={dirty||busy}/><form method="post" action={signOutUrl} onSubmit={()=>{try{sessionStorage.removeItem(draftKey);sessionStorage.removeItem(draftKey+':video');}catch{}}}><button type="submit">로그아웃</button></form></div></header>
     <div className="admin-topbar"><p>작품을 정리하고, 새로운 이야기를 추가하세요.</p><a href="/" target="_blank" rel="noreferrer">사이트 보기 <ArrowUpRight size={16}/></a></div>
-    <div className="admin-savebar"><div><strong>{uploading?'사진 업로드 중…':dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${new Date(saved.updatedAt).toLocaleString('ko-KR')}`:'기존 포트폴리오를 불러왔습니다.'}</small></div><Button onClick={save} disabled={busy||!dirty} className="save-button">{saving?<Loader2 className="animate-spin"/>:<Save/>}{saving?'저장 중':'변경 내용 저장'}</Button></div>
+    <div className="admin-savebar"><div><strong aria-live="polite">{uploading?(progress||'영상·사진 처리 중…'):dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${new Date(saved.updatedAt).toLocaleString('ko-KR')}`:'기존 포트폴리오를 불러왔습니다.'}</small></div><Button onClick={save} disabled={busy||!dirty} className="save-button">{saving?<Loader2 className="animate-spin"/>:<Save/>}{saving?'저장 중':'변경 내용 저장'}</Button></div>
+    {restored&&dirty&&<div className="admin-error" role="status">이 탭에서 저장하지 않은 내용을 복구했습니다. <Button disabled={busy} variant="outline" onClick={()=>setConfirm({title:'복구한 내용을 버릴까요?',body:'마지막으로 저장한 상태로 돌아갑니다.',action:()=>{setDraft(saved.data);setSelected(saved.data.projects[0]?.id||null);setRestored(false);setPending(null);}})}>저장본으로 돌아가기</Button></div>}
+    {pending&&<div className="admin-error"><p>{draft.projects.find(p=>p.id===pending.id)?.title||'새 작품'} · 완료한 사진 {pending.index}장 / 전체 {pending.files.length}장</p><Button disabled={busy} onClick={()=>void runBatch(pending)}>중단된 사진부터 재시도</Button> <Button disabled={busy} variant="ghost" onClick={()=>{setPending(null);setError('');}}>남은 전송 취소</Button></div>}
     {error&&<div className="admin-error" role="alert"><p>{error}</p>{conflict&&<Button variant="outline" disabled={busy} onClick={()=>setConfirm({title:'최신 내용으로 다시 불러올까요?',body:'현재 저장하지 않은 입력은 사라집니다. 필요한 내용을 먼저 복사해 두세요.',action:()=>void reload()})}>최신 내용 불러오기</Button>}</div>}
     <Tabs value={tab} onValueChange={v=>{if(!busy)setTab(v);}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger></TabsList>
-      <TabsContent value="import"><VideoImporter categories={categories} onBusy={setUploading} onImport={p=>{setDraft(prev=>({...prev,projects:[...prev.projects,{...p,order:Math.min(10000,Math.max(0,...prev.projects.map(v=>v.order))+1)}]}));setSelected(p.id);setTab('works');toast.success('작품을 추가했습니다. 내용을 확인하고 저장해 주세요.');}}/></TabsContent>
-      <TabsContent value="works"><div className="works-layout"><section className="admin-worklist" aria-label="작품 목록"><div className="list-heading"><h2>작품 목록</h2><Button size="sm" onClick={addProject} disabled={busy}><Plus size={16}/>작품 추가</Button></div><div className="work-list-items">{[...draft.projects].sort((a,b)=>a.order-b.order).map(p=><button type="button" key={p.id} disabled={busy} className={`work-list-item ${selected===p.id?'selected':''}`} onClick={()=>setSelected(p.id)}><div className="work-thumb">{p.cover?<img src={imageUrl(p.cover)} alt=""/>:<ImagePlus size={22}/>}</div><span><strong>{p.title||'새 작품'}</strong><small>{p.published?'공개':'숨김'}{p.featured?' · 메인 노출':''}{p.sample?' · 샘플':''}</small></span></button>)}{!draft.projects.length&&<div className="admin-empty"><ImagePlus/><p>첫 작품을 추가해 보세요.</p></div>}</div></section>
+      <TabsContent value="import"><VideoImporter storageKey={draftKey+':video'} remember={remember} categories={categories} onBusy={setUploading} onImport={p=>{setDraft(prev=>({...prev,projects:[...prev.projects,{...p,order:Math.min(10000,Math.max(0,...prev.projects.map(v=>v.order))+1)}]}));setSelected(p.id);setTab('works');toast.success('작품을 추가했습니다. 내용을 확인하고 저장해 주세요.');}}/></TabsContent>
+      <TabsContent value="works"><div className="works-layout"><section className="admin-worklist" aria-label="작품 목록"><div className="list-heading"><h2>작품 목록</h2><Button size="sm" onClick={addProject} disabled={busy}><Plus size={16}/>작품 추가</Button></div><div className="work-list-items">{[...draft.projects].sort((a,b)=>a.order-b.order).map(p=><button type="button" key={p.id} disabled={busy} className={`work-list-item ${selected===p.id?'selected':''}`} onClick={()=>setSelected(p.id)}><div className="work-thumb">{p.cover?<img loading="lazy" decoding="async" src={listPreview(p)} onError={e=>{const original=imageUrl(p.cover);if(e.currentTarget.getAttribute('src')!==original)e.currentTarget.src=original;}} alt=""/>:<ImagePlus size={22}/>}</div><span><strong>{p.title||'새 작품'}</strong><small>{p.published?'공개':'숨김'}{p.featured?' · 메인 노출':''}{p.sample?' · 샘플':''}</small></span></button>)}{!draft.projects.length&&<div className="admin-empty"><ImagePlus/><p>첫 작품을 추가해 보세요.</p></div>}</div></section>
       <section className="project-editor">{project?<><div className="editor-title"><div><p className="admin-eyebrow">PROJECT EDITOR</p><h2>{project.title||'새 작품'}</h2></div>{project.published&&saved.data.projects.some(p=>p.id===project.id&&p.published)&&<a href={`/work/${project.id}/`} target="_blank" rel="noreferrer">저장된 작품 보기 <ArrowUpRight size={16}/></a>}</div>
         <fieldset disabled={busy} className="editor-fieldset">
         <div className="editor-section"><h3>기본 정보</h3><Field label="작품명 *" id="work-title"><Input id="work-title" value={project.title} maxLength={120} placeholder="예: 마그네틱 타겟 키트 홍보영상" onChange={e=>updateProject(project.id,{title:e.target.value})}/></Field>
         <div className="field-columns"><Field label="영문 제목 / 부제" id="work-subtitle"><Input id="work-subtitle" value={project.subtitle} maxLength={150} onChange={e=>updateProject(project.id,{subtitle:e.target.value})}/></Field><Field label="제작 연도" id="work-year"><Input id="work-year" value={project.year} maxLength={20} placeholder="2026" onChange={e=>updateProject(project.id,{year:e.target.value})}/></Field></div>
         <Field label="카테고리 *" hint="여러 개를 선택할 수 있습니다."><div className="category-checks">{categories.map(c=><label key={c.id}><Checkbox checked={project.categories.includes(c.id)} onCheckedChange={checked=>updateProject(project.id,p=>({...p,categories:checked?[...p.categories,c.id]:p.categories.filter(id=>id!==c.id)}))}/>{c.parentId?`${categories.find(p=>p.id===c.parentId)?.label} / `:''}{c.label}</label>)}</div>{!categories.length&&<p className="field-hint">카테고리 탭에서 분류를 먼저 추가해 주세요.</p>}</Field>
         <Field label="유튜브 영상 주소" id="work-youtube" hint="공유 링크를 그대로 붙여 넣으세요. 공개 또는 일부 공개 영상이어야 합니다."><Input id="work-youtube" value={project.youtubeUrl} placeholder="https://youtu.be/…" onChange={e=>updateProject(project.id,{youtubeUrl:e.target.value})}/></Field></div>
-        <div className="editor-section"><h3>대표 이미지</h3><div className="cover-editor">{project.cover?<img src={imageUrl(project.cover)} alt={project.coverAlt||'대표 이미지 미리보기'}/>:<div className="cover-empty"><ImagePlus/><p>작품의 첫인상을 보여줄 이미지를 추가하세요.</p></div>}</div><div className="upload-actions"><label className="upload-button"><ImagePlus size={16}/>{project.cover?'이미지 교체':'이미지 업로드'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void upload(e.target.files,'cover',project.id);e.target.value='';}}/></label>{project.cover&&<Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,{cover:'',thumbnail:undefined,coverAlt:''})}>대표 이미지 제거</Button>}</div><p className="field-hint">JPG, PNG, WebP · 한 장당 최대 8MB</p><Field label="대표 이미지 설명" id="cover-alt"><Input id="cover-alt" value={project.coverAlt} onChange={e=>updateProject(project.id,{coverAlt:e.target.value})} placeholder="이미지 내용을 짧게 설명해 주세요."/></Field></div>
+        <div className="editor-section"><h3>대표 이미지</h3><label className="photo-choice"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)}/> 새 사진 WebP 최적화 · 긴 변 최대 1920px</label><p className="field-hint">해제하면 원본을 유지합니다. 대표 이미지와 작업 사진 모두에 적용됩니다.</p><div className="cover-editor">{project.cover?<img src={imageUrl(project.cover)} alt={project.coverAlt||'대표 이미지 미리보기'}/>:<div className="cover-empty"><ImagePlus/><p>작품의 첫인상을 보여줄 이미지를 추가하세요.</p></div>}</div><div className="upload-actions"><label className="upload-button"><ImagePlus size={16}/>{project.cover?'이미지 교체':'이미지 업로드'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void upload(e.target.files,'cover',project.id);e.target.value='';}}/></label>{project.cover&&<Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,{cover:'',thumbnail:undefined,coverAlt:''})}>대표 이미지 제거</Button>}</div><p className="field-hint">JPG, PNG, WebP · 한 장당 최대 8MB</p><Field label="대표 이미지 설명" id="cover-alt"><Input id="cover-alt" value={project.coverAlt} onChange={e=>updateProject(project.id,{coverAlt:e.target.value})} placeholder="이미지 내용을 짧게 설명해 주세요."/></Field></div>
         <div className="editor-section"><h3>프로젝트 설명</h3><Field label="짧은 소개" id="work-summary"><Textarea id="work-summary" rows={2} value={project.summary} onChange={e=>updateProject(project.id,{summary:e.target.value})}/><PreviousContent key={`${project.id}-summary`} projects={saved.data.projects} currentId={project.id} field="summary" value={project.summary} disabled={busy} onChange={v=>updateProject(project.id,{summary:v})}/></Field><Field label="상세 설명" id="work-overview"><Textarea id="work-overview" rows={6} value={project.overview} onChange={e=>updateProject(project.id,{overview:e.target.value})}/><PreviousContent key={`${project.id}-overview`} projects={saved.data.projects} currentId={project.id} field="overview" value={project.overview} disabled={busy} onChange={v=>updateProject(project.id,{overview:v})}/></Field><div className="field-columns"><Field label="담당 업무" id="work-roles" hint="한 줄에 하나씩 입력하세요."><Textarea id="work-roles" rows={4} value={project.roles.join('\n')} onChange={e=>updateProject(project.id,{roles:e.target.value.split('\n')})}/><PreviousContent key={`${project.id}-roles`} projects={saved.data.projects} currentId={project.id} field="roles" value={project.roles.join('\n')} disabled={busy} onChange={v=>updateProject(project.id,{roles:v.split('\n')})}/></Field><Field label="사용 도구" id="work-tools" hint="한 줄에 하나씩 입력하세요."><Textarea id="work-tools" rows={4} value={project.tools.join('\n')} onChange={e=>updateProject(project.id,{tools:e.target.value.split('\n')})}/><PreviousContent key={`${project.id}-tools`} projects={saved.data.projects} currentId={project.id} field="tools" value={project.tools.join('\n')} disabled={busy} onChange={v=>updateProject(project.id,{tools:v.split('\n')})}/></Field></div></div>
         <div className="editor-section"><div className="section-title"><h3>작업 포인트</h3><Button variant="outline" size="sm" onClick={()=>updateProject(project.id,p=>({...p,process:[...p.process,{title:'',text:''}]}))}><Plus size={15}/>항목 추가</Button></div>{project.process.map((item,index)=><div className="process-edit" key={index}><Input aria-label={`작업 포인트 ${index+1} 제목`} placeholder="예: 모델링과 소재 표현" value={item.title} onChange={e=>updateProject(project.id,p=>({...p,process:p.process.map((row,i)=>i===index?{...row,title:e.target.value}:row)}))}/><Textarea aria-label={`작업 포인트 ${index+1} 설명`} rows={3} value={item.text} onChange={e=>updateProject(project.id,p=>({...p,process:p.process.map((row,i)=>i===index?{...row,text:e.target.value}:row)}))}/><Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,p=>({...p,process:p.process.filter((_,i)=>i!==index)}))}>항목 제거</Button></div>)}</div>
-        <div className="editor-section"><div className="section-title"><h3>작업 사진 <span>{project.images.length}</span></h3><label className="upload-button"><Plus size={15}/>사진 추가<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void upload(e.target.files,'gallery',project.id);e.target.value='';}}/></label></div><div className="photos-editor">{project.images.map((item,index)=><div className="photo-edit" key={`${item.src}-${index}`}><img src={imageUrl(item.src)} alt={item.alt||`작업 사진 ${index+1}`}/><div><Input aria-label={`사진 ${index+1} 설명`} value={item.alt} placeholder="이미지 설명" onChange={e=>updateProject(project.id,p=>({...p,images:p.images.map((row,i)=>i===index?{...row,alt:e.target.value}:row)}))}/><Input aria-label={`사진 ${index+1} 캡션`} value={item.caption} placeholder="사진 아래에 표시할 캡션" onChange={e=>updateProject(project.id,p=>({...p,images:p.images.map((row,i)=>i===index?{...row,caption:e.target.value}:row)}))}/><div className="photo-actions"><Button size="icon" variant="outline" disabled={index===0} aria-label={`사진 ${index+1} 위로 이동`} onClick={()=>shiftImage(index,-1)}><ArrowUp size={15}/></Button><Button size="icon" variant="outline" disabled={index===project.images.length-1} aria-label={`사진 ${index+1} 아래로 이동`} onClick={()=>shiftImage(index,1)}><ArrowDown size={15}/></Button><Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,p=>({...p,images:p.images.filter((_,i)=>i!==index)}))}><Trash2 size={14}/>제거</Button></div></div></div>)}</div></div>
+        <div className="editor-section"><div className="section-title"><h3>작업 사진 <span>{project.images.length}</span></h3><label className="upload-button"><Plus size={15}/>사진 추가<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void upload(e.target.files,'gallery',project.id);e.target.value='';}}/></label></div><div className="photos-editor">{project.images.map((item,index)=><div className="photo-edit" key={`${item.src}-${index}`}><img loading="lazy" decoding="async" src={imageUrl(item.src)} alt={item.alt||`작업 사진 ${index+1}`}/><div><Input aria-label={`사진 ${index+1} 설명`} value={item.alt} placeholder="이미지 설명" onChange={e=>updateProject(project.id,p=>({...p,images:p.images.map((row,i)=>i===index?{...row,alt:e.target.value}:row)}))}/><Input aria-label={`사진 ${index+1} 캡션`} value={item.caption} placeholder="사진 아래에 표시할 캡션" onChange={e=>updateProject(project.id,p=>({...p,images:p.images.map((row,i)=>i===index?{...row,caption:e.target.value}:row)}))}/><div className="photo-actions"><Button size="icon" variant="outline" disabled={index===0} aria-label={`사진 ${index+1} 위로 이동`} onClick={()=>shiftImage(index,-1)}><ArrowUp size={15}/></Button><Button size="icon" variant="outline" disabled={index===project.images.length-1} aria-label={`사진 ${index+1} 아래로 이동`} onClick={()=>shiftImage(index,1)}><ArrowDown size={15}/></Button><Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,p=>({...p,images:p.images.filter((_,i)=>i!==index)}))}><Trash2 size={14}/>제거</Button></div></div></div>)}</div></div>
         <div className="editor-section"><h3>노출 설정</h3><Toggle label="갤러리에 공개" description="끄면 방문자에게 표시되지 않습니다." checked={project.published} onChange={v=>updateProject(project.id,{published:v})}/><Toggle label="메인 대표 작품" description="선택된 작품 중 순서가 빠른 3개를 메인에 표시합니다." checked={project.featured} onChange={v=>updateProject(project.id,{featured:v})}/><Toggle label="샘플 작품 표시" description="실제 작업물로 교체한 뒤 해제하세요." checked={project.sample} onChange={v=>updateProject(project.id,{sample:v})}/><Field label="노출 순서" id="work-order" hint="숫자가 작을수록 먼저 표시됩니다."><Input id="work-order" type="number" min={0} max={10000} value={project.order} onChange={e=>updateProject(project.id,{order:Number(e.target.value)})}/></Field></div>
         </fieldset><div className="editor-bottom"><Button variant="ghost" className="danger-button" disabled={busy} onClick={()=>setConfirm({title:'이 작품을 삭제할까요?',body:'목록에서 제거한 뒤 변경 내용을 저장하면 사이트에서도 삭제됩니다.',action:()=>{setDraft(prev=>({...prev,projects:prev.projects.filter(p=>p.id!==project.id)}));setSelected(draft.projects.find(p=>p.id!==project.id)?.id||null);}})}><Trash2 size={16}/>작품 삭제</Button><Button onClick={save} disabled={busy||!dirty}><Save size={16}/>변경 내용 저장</Button></div></>:<div className="admin-empty"><ImagePlus/><h2>작품을 선택하거나 추가하세요.</h2><Button onClick={addProject} disabled={busy}><Plus/>첫 작품 추가</Button></div>}</section></div></TabsContent>
       <TabsContent value="categories"><section className="admin-panel"><div className="editor-title"><div><p className="admin-eyebrow">GALLERY STRUCTURE</p><h2>카테고리 관리</h2></div></div><p className="panel-description">카테고리와 한 단계의 하위 분류를 만들 수 있습니다. 사용 중인 분류는 작품을 옮긴 뒤 삭제하세요.</p><fieldset disabled={busy}><div className="category-create"><Field label="새 카테고리 이름" id="new-category"><Input id="new-category" maxLength={40} placeholder="예: 제품 렌더링" value={newCategory} onChange={e=>setNewCategory(e.target.value)}/></Field><Field label="상위 카테고리"><Select value={newParent} onValueChange={setNewParent}><SelectTrigger aria-label="새 카테고리의 상위 카테고리"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="root">최상위 분류</SelectItem>{categories.filter(c=>!c.parentId).map(c=><SelectItem value={c.id} key={c.id}>{c.label}</SelectItem>)}</SelectContent></Select></Field><Button onClick={addCategory} disabled={!newCategory.trim()}><Plus size={16}/>추가</Button></div><div className="category-rows">{categories.map(c=>{const used=draft.projects.filter(p=>p.categories.includes(c.id)).length;const children=categories.filter(v=>v.parentId===c.id).length;return <div className={`category-row ${c.parentId?'is-child':''}`} key={c.id}><div><Input aria-label={`${c.label} 이름`} maxLength={40} value={c.label} onChange={e=>setDraft(prev=>({...prev,categories:prev.categories.map(v=>v.id===c.id?{...v,label:e.target.value}:v)}))}/><small>작품 {used}개{children?` · 하위 분류 ${children}개`:''}</small></div><Select value={c.parentId||'root'} disabled={children>0} onValueChange={value=>setDraft(prev=>({...prev,categories:prev.categories.map(v=>v.id===c.id?{...v,parentId:value==='root'?null:value}:v)}))}><SelectTrigger aria-label={`${c.label} 상위 분류`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="root">최상위 분류</SelectItem>{categories.filter(v=>!v.parentId&&v.id!==c.id).map(v=><SelectItem key={v.id} value={v.id}>{v.label}</SelectItem>)}</SelectContent></Select><Input className="order-input" type="number" min={0} max={10000} aria-label={`${c.label} 순서`} value={c.order} onChange={e=>setDraft(prev=>({...prev,categories:prev.categories.map(v=>v.id===c.id?{...v,order:Number(e.target.value)}:v)}))}/><Button size="icon" variant="ghost" disabled={used>0||children>0} aria-label={`${c.label} 삭제`} title={used||children?'작품과 하위 분류를 먼저 이동하세요.':'카테고리 삭제'} onClick={()=>setConfirm({title:`‘${c.label}’ 분류를 삭제할까요?`,body:'변경 내용을 저장하면 갤러리 메뉴에서도 제거됩니다.',action:()=>{setDraft(prev=>({...prev,categories:prev.categories.filter(v=>v.id!==c.id)}));if(newParent===c.id)setNewParent('root');}})}><Trash2 size={17}/></Button></div>;})}</div></fieldset></section></TabsContent>
