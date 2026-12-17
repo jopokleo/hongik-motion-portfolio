@@ -1,9 +1,6 @@
 name: Deploy portfolio
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['lib/segmented-upload.ts']
 permissions:
   contents: read
 concurrency:
@@ -11,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == 'f81449fe56c181ab97ce8110bf5dfab28fe3b8de')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
