@@ -35,17 +35,32 @@ try {
   await db.prepare(readFileSync('drizzle/0001_image_chunks.sql','utf8')).run();
   for (const sql of readFileSync('drizzle/0002_admin_sessions.sql','utf8').split('--> statement-breakpoint')) await db.prepare(sql.trim()).run();
   const loginPage=await get('/admin'); assert((await loginPage.text()).includes('GitHub로 로그인'));
-  const flow=async (code)=>{
+  const begin=async ()=>{
     const start=await get('/auth/github/start');assert.equal(start.status,303);
-    const url=new URL(start.headers.get('location'));assert.equal(url.hostname,'github.com');
+    const check=new URL(start.headers.get('location'));assert.equal(check.origin,origin);
+    const cookie=start.headers.get('set-cookie').split(';')[0];
+    return {check:check.pathname+check.search,cookie};
+  };
+  const loginA=await begin(),loginB=await begin();
+  assert.notEqual(loginA.cookie.split('=')[0],loginB.cookie.split('=')[0]);
+  const blocked=await get(loginA.check);
+  assert.equal(blocked.status,400);assert.match(await blocked.text(),/로그인 쿠키/);
+  const denied=await get('/auth/github/callback?error=access_denied');
+  assert.match(await denied.text(),/승인이 취소/);
+  const both=loginA.cookie+'; '+loginB.cookie;
+  const flow=async (code,check,cookie)=>{
+    const next=await get(check,{headers:{cookie}});assert.equal(next.status,303);
+    const url=new URL(next.headers.get('location'));assert.equal(url.hostname,'github.com');
     assert.equal(url.searchParams.get('scope'),'');assert.equal(url.searchParams.get('code_challenge_method'),'S256');
     pending.set(code,url.searchParams.get('code_challenge'));
-    const cookie=start.headers.get('set-cookie').split(';')[0];
-    return get('/auth/github/callback?code='+code+'&state='+url.searchParams.get('state'),{headers:{cookie}});
+    const path='/auth/github/callback?code='+code+'&state='+url.searchParams.get('state');
+    assert.equal((await get(path)).status,400);
+    assert.equal((await get(path,{headers:{cookie:'__Host-hk_oauth=invalid'}})).status,400);
+    return get(path,{headers:{cookie}});
   };
   assert.equal((await get('/auth/github/callback?code=orphan')).status,400);
-  assert.equal((await flow('visitor')).status,403);
-  const callback=await flow('owner');assert.equal(callback.status,303);
+  assert.equal((await flow('visitor',loginB.check,both)).status,403);
+  const callback=await flow('owner',loginA.check,both);assert.equal(callback.status,303);
   const session=callback.headers.getSetCookie().find(line=>line.startsWith('__Host-hk_session='));
   assert(session.includes('HttpOnly') && session.includes('Secure'));
   owner={cookie:session.split(';')[0]};

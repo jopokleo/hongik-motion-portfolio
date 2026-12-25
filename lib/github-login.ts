@@ -24,7 +24,32 @@ function redirect(to:string, cookies:string[]=[]) {
   return new Response(null,{status:303,headers:h});
 }
 function problem(text:string,status:number) {
-  return new Response(text,{status,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','set-cookie':formatCookie(FLOW,'',0)}});
+  const message=text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  return new Response(`<!doctype html><html lang="ko"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>관리자 로그인</title>
+    <style>body{background:#f4f5f7;color:#16191e;font:16px/1.7 system-ui;word-break:keep-all}
+    main{max-width:440px;margin:12vh auto;padding:32px;background:white;border-radius:18px}
+    h1{font-size:24px}a{color:#234db2;display:inline-block;margin:12px 12px 0 0}
+    a:first-of-type{background:#17191d;color:white;padding:10px 18px;border-radius:9px;text-decoration:none}</style>
+    <main><small>HONGIK KIM · PORTFOLIO</small><h1>관리자 로그인</h1><p>${message}</p>
+    <a href="/auth/github/start" target="_top">GitHub 로그인 다시 시작</a>
+    <a href="/admin" target="_top">관리자로 돌아가기</a></main></html>`,{
+    status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer',
+      'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}
+  });
+}
+const validState=(value:string|null):value is string=>!!value && /^[\w-]{43}$/.test(value);
+function flowNames(headers:Headers){
+  return (headers.get('cookie')??'').split(';').map(v=>v.trim().split('=')[0])
+    .filter(name=>name.startsWith(FLOW+'_') && validState(name.slice(FLOW.length+1)));
+}
+async function readVerifier(token:string,state:string){
+  try {
+    const {payload}=await jwtVerify(token,flowKey(),{algorithms:['HS256'],audience:'hk-oauth-flow'});
+    if(payload.state===state && typeof payload.verifier==='string')return payload.verifier;
+  }catch { /* Expired or invalid request. */ }
+  return null;
 }
 function configured(request:Request) {
   return new URL(request.url).origin===config.PORTFOLIO_ORIGIN &&
@@ -33,24 +58,37 @@ function configured(request:Request) {
 const flowKey=()=>new TextEncoder().encode(config.GITHUB_CLIENT_SECRET);
 export async function start(request:Request) {
   if (!configured(request)) return problem('관리자 로그인 설정을 확인해 주세요. 운영 주소와 GitHub Client ID 및 Secret이 필요합니다.',503);
-  const verifier=random(), state=random();
-  const token=await new SignJWT({state,verifier}).setProtectedHeader({alg:'HS256'}).setAudience('hk-oauth-flow').setIssuedAt().setExpirationTime('10m').sign(flowKey());
+  const check=new URL(request.url).searchParams.get('check');
+  if(check===null){
+    const verifier=random(), state=random();
+    const token=await new SignJWT({state,verifier}).setProtectedHeader({alg:'HS256'}).setAudience('hk-oauth-flow').setIssuedAt().setExpirationTime('10m').sign(flowKey());
+    // Keep simultaneous logins independent and bound the cookie header.
+    const stale=flowNames(request.headers).slice(0,-2).map(name=>formatCookie(name,'',0));
+    return redirect(config.PORTFOLIO_ORIGIN+'/auth/github/start?check='+state,
+      [formatCookie(FLOW+'_'+state,token,600),...stale]);
+  }
+  if(!validState(check))return problem('로그인 시작 주소가 올바르지 않습니다.',400);
+  const state=check, token=cookie(request.headers,FLOW+'_'+state);
+  if(!token)return problem('로그인 쿠키를 확인할 수 없습니다. Chrome 또는 Edge의 일반 창에서 이 사이트의 쿠키를 허용하고 다시 시작해 주세요.',400);
+  const verifier=await readVerifier(token,state);
+  if(!verifier)return problem('로그인 요청이 만료되었거나 유효하지 않습니다. 다시 시작해 주세요.',400);
   const url=new URL('https://github.com/login/oauth/authorize');
   url.search=new URLSearchParams({client_id:config.GITHUB_CLIENT_ID!,redirect_uri:config.PORTFOLIO_ORIGIN+callbackPath,state,
     code_challenge:await digest(verifier),code_challenge_method:'S256',allow_signup:'false',scope:''}).toString();
-  return redirect(url.href,[formatCookie(FLOW,token,600)]);
+  return redirect(url.href);
 }
 export async function finish(request:Request) {
   if (!configured(request)) return problem('로그인 설정이 완료되지 않았습니다.',503);
   const params=new URL(request.url).searchParams, code=params.get('code');
-  const transaction=cookie(request.headers,FLOW);
-  if (!transaction || !code) return problem('로그인이 취소되었거나 만료되었습니다. /admin 에서 다시 시작해 주세요.',400);
-  let verifier:string;
-  try {
-    const {payload}=await jwtVerify(transaction,flowKey(),{algorithms:['HS256'],audience:'hk-oauth-flow'});
-    if (payload.state!==params.get('state') || typeof payload.verifier!=='string') throw Error();
-    verifier=payload.verifier;
-  } catch {return problem('로그인 요청을 확인할 수 없습니다. /admin 에서 다시 시작해 주세요.',400);}
+  if(params.get('error')==='access_denied')return problem('GitHub 승인이 취소되었습니다. 다시 시작한 뒤 GitHub에서 승인을 완료해 주세요.',400);
+  if(!code)return problem('GitHub 인증 코드가 없습니다. 이 화면을 새로고침하지 말고 로그인을 다시 시작해 주세요.',400);
+  const state=params.get('state');
+  if(!validState(state))return problem('로그인 요청 정보가 올바르지 않습니다. 다시 시작해 주세요.',400);
+  const name=FLOW+'_'+state;
+  const transaction=cookie(request.headers,name) || cookie(request.headers,FLOW);
+  if(!transaction)return problem('로그인 쿠키가 없거나 만료되었습니다. 같은 브라우저에서 다시 시작해 10분 안에 GitHub 인증을 마쳐 주세요.',400);
+  const verifier=await readVerifier(transaction,state);
+  if(!verifier)return problem('로그인 요청이 만료되었거나 일치하지 않습니다. 다시 시작해 주세요.',400);
   try {
     const token=await fetch('https://github.com/login/oauth/access_token',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),
       headers:{Accept:'application/json'},body:new URLSearchParams({client_id:config.GITHUB_CLIENT_ID!,client_secret:config.GITHUB_CLIENT_SECRET!,
@@ -68,7 +106,7 @@ export async function finish(request:Request) {
       config.DB.prepare('DELETE FROM admin_sessions WHERE expires_at<=?').bind(now),
       config.DB.prepare('INSERT INTO admin_sessions VALUES (?,?,?,?)').bind(await digest(session),String(user.id),user.login,now+lifetime)
     ]);
-    return redirect(config.PORTFOLIO_ORIGIN+'/admin',[formatCookie(FLOW,'',0),formatCookie(SESSION,session,lifetime)]);
+    return redirect(config.PORTFOLIO_ORIGIN+'/admin',[formatCookie(name,'',0),formatCookie(FLOW,'',0),formatCookie(SESSION,session,lifetime)]);
   } catch {return problem('로그인을 완료하지 못했습니다. GitHub 연결과 D1 마이그레이션을 확인해 주세요.',503);}
 }
 export async function currentAdmin(headers:Headers) {
@@ -82,5 +120,5 @@ export async function logout(request:Request) {
   if (new URL(request.url).origin!==config.PORTFOLIO_ORIGIN || request.headers.get('origin')!==config.PORTFOLIO_ORIGIN) return problem('로그아웃 요청의 주소를 확인해 주세요.',403);
   const session=cookie(request.headers,SESSION);
   if (session) await config.DB.prepare('DELETE FROM admin_sessions WHERE token_hash=?').bind(await digest(session)).run();
-  return redirect(config.PORTFOLIO_ORIGIN+'/admin',[formatCookie(SESSION,'',0),formatCookie(FLOW,'',0)]);
+  return redirect(config.PORTFOLIO_ORIGIN+'/admin',[formatCookie(SESSION,'',0),formatCookie(FLOW,'',0),...flowNames(request.headers).map(n=>formatCookie(n,'',0))]);
 }
