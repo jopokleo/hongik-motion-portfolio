@@ -1,4 +1,5 @@
 'use client';
+import {takeEntry} from './mybox-entry';
 import {isPersonal,sharedVideo,type MyboxCatalog} from '@/lib/mybox';
 import {uploadThumbnail} from './thumbnail';
 import {preparePhoto,sendPhoto,responseData} from './upload-client';
@@ -27,7 +28,7 @@ const remoteUrl=(path:string)=>path.startsWith('/media/')?'/api/admin'+path:path
 function Field({label,id,children,hint}:{label:string;id?:string;children:ReactNode;hint?:string}){return <div className="admin-field"><Label htmlFor={id}>{label}</Label>{children}{hint&&<p className="field-hint">{hint}</p>}</div>;}
 function Toggle({label,description,checked,onChange}:{label:string;description:string;checked:boolean;onChange:(v:boolean)=>void}){return <label className="toggle-row"><span><strong>{label}</strong><small>{description}</small></span><Switch checked={checked} onCheckedChange={onChange} aria-label={label}/></label>;}
 
-export default function AdminEditor({initial,email,signOutUrl,catalog}:{catalog:MyboxCatalog|null;initial:Snapshot;email:string;signOutUrl:string}){
+export default function AdminEditor({initial,email,signOutUrl,catalog:initialCatalog}:{catalog:MyboxCatalog|null;initial:Snapshot;email:string;signOutUrl:string}){
   const [saved,setSaved]=useState(initial);const [draft,setDraft]=useState<Portfolio>(initial.data);
   const [tab,setTab]=useState('import');const [selected,setSelected]=useState<string|null>(initial.data.projects[0]?.id||null);
   const [saving,setSaving]=useState(false);const [uploading,setUploading]=useState(false);const [error,setError]=useState('');
@@ -91,11 +92,38 @@ export default function AdminEditor({initial,email,signOutUrl,catalog}:{catalog:
     }catch(e){setError('변경 내용 저장 실패 · '+(e instanceof Error?e.message:'입력 내용은 유지됩니다.'));}finally{setSaving(false);}
   }
   async function reload(){setSaving(true);try{const res=await fetch('/api/admin/content',{cache:'no-store'});const data=await res.json() as Snapshot&{error?:string};if(!res.ok)throw new Error(data.error);setSaved(data);setPending(null);setRestored(false);setDraft(data.data);setSelected(data.data.projects[0]?.id||null);setError('');setConflict(false);toast.success('최신 내용을 불러왔습니다.');}catch(e){setError(e instanceof Error?e.message:'불러오지 못했습니다.');}finally{setSaving(false);}}
+  const [catalog,setCatalog]=useState(initialCatalog);
+  const [connecting,setConnecting]=useState(false);
+  const [connectionError,setConnectionError]=useState('');
   const [address,setViewer]=useState('');
   const converted=sharedVideo(address,catalog);
   const viewer=converted||address;
-  const missing='공유 목록에서 일치하는 영상을 찾지 못했습니다. 공유 폴더에서 영상을 열고 재생 화면의 주소를 붙여 넣으세요.';
+  const missing=!catalog?'공유 목록이 연결되지 않았습니다. 영상 가져오기에서 공유 영상 주소로 먼저 연결해 주세요.':'공유 목록에서 일치하는 영상을 찾지 못했습니다. 공유 폴더에서 영상을 열고 재생 화면의 주소를 붙여 넣으세요.';
   const [workName,setWorkName]=useState('');
+  useEffect(()=>{
+    const receive=()=>{
+      const entry=takeEntry();
+      if(!entry)return;
+      setTab('import');setViewer(entry.url);setWorkName(entry.title);
+    };
+    receive();
+    window.addEventListener('hashchange',receive);
+    return ()=>window.removeEventListener('hashchange',receive);
+  },[]);
+  async function connectList(url:string){
+    setConnecting(true);setConnectionError('');
+    try{
+      const res=await fetch('/api/admin/mybox',{method:'POST',headers:{'X-Portfolio-Editor':'1','Content-Type':'text/plain;charset=UTF-8'},body:url});
+      const result=await res.json();
+      if(!res.ok||!result.catalog)throw Error(result.error||'목록을 불러오지 못했습니다.');
+      setCatalog(result.catalog);
+      toast.success('공유 영상 '+Object.keys(result.catalog.list).length+'개 연결 완료');
+    }catch(e){
+      const message=e instanceof Error?e.message:'공유 목록 연결에 실패했습니다.';
+      setConnectionError(message);toast.error(message);
+    }
+    finally{setConnecting(false);}
+  }
   function addProject(link='',name=''){const id=`work-${crypto.randomUUID()}`;const value:Project={id,title:name,subtitle:'',categories:draft.categories[0]?[draft.categories[0].id]:[],year:'',order:Math.min(10000,Math.max(0,...draft.projects.map(p=>p.order))+1),featured:false,sample:false,published:false,cover:'',coverAlt:'',youtubeUrl:link,summary:'',overview:'',roles:[],tools:[],process:[],images:[]};setDraft(prev=>({...prev,projects:[...prev.projects,value]}));setSelected(id);setTab('works');}
   async function upload(files:FileList|null,kind:'cover'|'gallery',id:string){
     if(!files?.length)return;
@@ -145,7 +173,7 @@ export default function AdminEditor({initial,email,signOutUrl,catalog}:{catalog:
         <section className="admin-panel" style={{marginBottom:24}}>
           <p className="admin-eyebrow">NAVER MYBOX</p>
           <h2>공유 영상으로 작품 추가</h2>
-          <p className="field-hint">{catalog?'내 MYBOX에서 영상을 열고 주소를 붙여 넣으세요. 공유 목록 '+Object.keys(catalog.list).length+'개와 대조해 자동 연결합니다.':'공유 폴더의 영상 재생 주소를 붙여 넣으세요.'}</p>
+          <p className="field-hint">{catalog?'내 MYBOX에서 영상을 열고 주소를 붙여 넣으세요. 공유 목록 '+Object.keys(catalog.list).length+'개와 대조해 자동 연결합니다.':'공유 목록 미연결 · 공유 영상 주소로 초안을 만들면 모든 기기에서 개인용 주소를 쓸 수 있도록 목록도 연결합니다.'}</p>
           <div className="grid gap-4 my-4">
             <Field label="MYBOX 영상 주소" id="viewer">
               <Input id="viewer" type="url" maxLength={1000} value={address} onChange={e=>setViewer(e.target.value.trim())} placeholder="내 MYBOX 또는 공유 영상 주소"/>
@@ -153,10 +181,15 @@ export default function AdminEditor({initial,email,signOutUrl,catalog}:{catalog:
                 ? <a className="underline" href={viewer} target="_blank" rel="noopener noreferrer">{converted?'공유 영상 자동 연결 완료 · 영상 확인 ↗':'영상 확인 ↗'}</a>
                 : <p role="alert">{isPersonal(address)?missing:'폴더 대신 영상 재생 화면의 주소를 복사하세요.'}</p>)}
             </Field>
-            <Field label="작품명" id="viewer-title"><Input id="viewer-title" maxLength={120} value={workName} onChange={e=>setWorkName(e.target.value)} placeholder="작품명을 입력하세요"/></Field>
+            {!catalog&&<div>
+              <Button type="button" variant="outline" disabled={busy||connecting} onClick={()=>connectList(myboxVideo(address)?address:'')}>{connecting?'연결 확인 중…':myboxVideo(address)?'공유 목록 연결':'연결 상태 다시 확인'}</Button>
+              {connectionError&&<p role="alert">{connectionError}</p>}
+            </div>}
+            <Field label="작품명 *" id="viewer-title"><Input id="viewer-title" maxLength={120} value={workName} onChange={e=>setWorkName(e.target.value)} placeholder="작품명을 입력하세요"/></Field>
           </div>
           <p className="field-hint">공개하면 방문자가 공유 폴더의 다른 파일도 열거나 내려받을 수 있습니다. 공개 범위와 공유 만료일을 확인하세요.</p>
-          <Button className="mt-4" disabled={busy||!myboxVideo(viewer)||!workName.trim()} onClick={()=>{
+          <Button className="mt-4" disabled={busy||connecting||!myboxVideo(viewer)||!workName.trim()} onClick={()=>{
+            if(!catalog)void connectList(viewer);
             const existing=draft.projects.find(p=>myboxVideo(p.youtubeUrl)&&new URL(p.youtubeUrl).pathname===new URL(viewer).pathname);
             if(existing){setSelected(existing.id);setTab('works');toast.info('이미 등록한 영상입니다. 기존 작품을 열었습니다.');return;}
             addProject(viewer,workName.trim());
