@@ -34,6 +34,21 @@ try {
   for (const sql of readFileSync('drizzle/0000_right_mojo.sql','utf8').split('--> statement-breakpoint')) await db.prepare(sql.trim()).run();
   await db.prepare(readFileSync('drizzle/0001_image_chunks.sql','utf8')).run();
   for (const sql of readFileSync('drizzle/0002_admin_sessions.sql','utf8').split('--> statement-breakpoint')) await db.prepare(sql.trim()).run();
+  const setupPath='/api/mybox-setup';
+  const setupPage=await get(setupPath);
+  assert.equal(setupPage.status,200);
+  assert.equal(setupPage.headers.get('referrer-policy'),'same-origin');
+  assert.match(await setupPage.text(),/form method="post"/);
+  const submit=(source,body)=>get(setupPath,{method:'POST',headers:{origin:source,'content-type':'application/x-www-form-urlencoded'},body});
+  const foreign=await submit('https://other.example','url=test');
+  assert.equal(foreign.status,403);
+  assert.match(await foreign.text(),/요청 출처/);
+  assert.equal((await submit('null','url=test')).status,403);
+  assert.equal((await submit(origin,'url='+'a'.repeat(4097))).status,413);
+  const unknown=await submit(origin,'url='+encodeURIComponent('https://mybox.naver.com/share/list/viewer/test?shareKey=unknown'));
+  assert.equal(unknown.status,400);
+  assert.match(await unknown.text(),/포트폴리오 공유 폴더/);
+  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE name='mybox_catalog'").first(),null);
   const loginPage=await get('/admin'); assert((await loginPage.text()).includes('GitHub로 로그인'));
   const begin=async ()=>{
     const start=await get('/auth/github/start');assert.equal(start.status,303);
