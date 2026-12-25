@@ -1,3 +1,4 @@
+import {env} from 'cloudflare:workers';
 import MyboxEntry from './mybox-entry';
 import {loadCatalog} from '@/lib/mybox-server';
 import {mediaDb} from '@/lib/server';
@@ -6,7 +7,7 @@ import {readPortfolio} from '@/lib/repository';
 import AdminEditor from './portfolio-editor';
 export const dynamic='force-dynamic';
 export default async function AdminPage(){
-  try{const user=await adminIdentity();const content=await readPortfolio(db());return <AdminEditor catalog={await loadCatalog(mediaDb())} initial={content} email={user.email} signOutUrl={'/auth/github/logout'}/>;}
+  try{const user=await adminIdentity();const content=await readPortfolio(db());return <AdminEditor sourceConfigured={Boolean((env as unknown as {MYBOX_PAT?:string}).MYBOX_PAT)} catalog={await loadCatalog(mediaDb())} initial={content} email={user.email} signOutUrl={'/auth/github/logout'}/>;}
   catch(e){
     const anonymous=e instanceof HttpError && e.status===401;
     return <main className="admin-access"><MyboxEntry/><p className="admin-eyebrow">PORTFOLIO ADMIN</p>

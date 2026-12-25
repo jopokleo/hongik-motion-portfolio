@@ -1,4 +1,4 @@
-export type Frame={blob:Blob;url:string;time:number|null;name?:string};
+export type Frame={blob:Blob;url:string;time:number|null;name?:string;score?:number};
 const waitEvent=(v:HTMLVideoElement,name:string)=>new Promise<void>((resolve,reject)=>{const done=()=>{clearTimeout(timer);v.removeEventListener(name,ok);v.removeEventListener('error',fail);};const ok=()=>{done();resolve();};const fail=()=>{done();reject(new Error('영상을 읽을 수 없습니다. H.264 MP4로 변환해 주세요.'));};const timer=setTimeout(fail,15000);v.addEventListener(name,ok,{once:true});v.addEventListener('error',fail,{once:true});});
 export async function seek(v:HTMLVideoElement,time:number){if(Math.abs(v.currentTime-time)<.001&&v.readyState>=2)return;const ready=waitEvent(v,'seeked');v.currentTime=time;await ready;}
 export async function capture(v:HTMLVideoElement):Promise<Frame>{
@@ -25,7 +25,7 @@ export async function extractFrames(file:File,progress:(n:number)=>void,signal:A
  const distance=(a:Uint8ClampedArray,b:Uint8ClampedArray)=>{let sum=0;for(let i=0;i<a.length;i++)if(i%4!==3)sum+=Math.abs(a[i]-b[i]);return sum/(336*3);};
  const selected:typeof candidates=[];
  for(let segment=0;segment<6;segment++){const subset=candidates.filter((_,i)=>Math.min(5,Math.floor(i/count*6))===segment);const ranked=subset.map(x=>({x,score:x.contrast*.18+(selected.length?Math.min(...selected.map(p=>distance(x.pixels,p.pixels))):0)})).sort((a,b)=>b.score-a.score);if(ranked[0])selected.push(ranked[0].x);}
- for(let i=0;i<selected.length;i++){signal.throwIfAborted();await seek(v,selected[i].time);frames.push(await capture(v));progress(75+Math.round((i+1)/selected.length*25));}return frames;
+ for(let i=0;i<selected.length;i++){signal.throwIfAborted();await seek(v,selected[i].time);frames.push({...await capture(v),score:selected[i].contrast});progress(75+Math.round((i+1)/selected.length*25));}return frames;
  }catch(e){frames.forEach(f=>URL.revokeObjectURL(f.url));throw e;}finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(url);}
 }
 export const timeLabel=(t:number)=>`${Math.floor(t/60).toString().padStart(2,'0')}:${Math.floor(t%60).toString().padStart(2,'0')}`;

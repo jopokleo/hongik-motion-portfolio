@@ -102,6 +102,10 @@ try {
   for (const route of ['/','/gallery','/about','/api/portfolio']) assert.equal((await get(route)).status,200,route);
   for (const route of ['/api/admin/content','/api/admin/migration']) assert.equal((await get(route)).status,401,route);
   assert.equal((await get('/api/admin/content',{headers:{'cf-access-jwt-assertion':'invalid'}})).status,401);
+  const videoSource=headers=>get('/api/admin/mybox/video',{method:'POST',headers,body:JSON.stringify({viewer:'https://mybox.naver.com/share/list/viewer/abc?shareKey=invalid',token:'test-only'})});
+  assert.equal((await videoSource({origin,'X-Portfolio-Editor':'1'})).status,401);
+  assert.equal((await videoSource({...write,origin:'https://other.example'})).status,403);
+  assert.equal((await videoSource(write)).status,400);
   const connectCatalog=headers=>get('/api/admin/mybox',{method:'POST',headers,body:'https://mybox.naver.com/share/list/viewer/test?shareKey=wrong'});
   assert.equal((await connectCatalog({origin,'X-Portfolio-Editor':'1'})).status,401);
   assert.equal((await connectCatalog({...write,origin:'https://other.example'})).status,403);

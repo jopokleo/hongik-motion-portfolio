@@ -138,3 +138,52 @@ test('MYBOX long links preserve the final query parameter and fail visibly above
   assert.equal(myboxVideo(link+'x'),false);
   assert.equal(cleanVideoAddress(start+'x\\&fileId=123%3A456&amp;orderKey=desc'),start+'x'+end);
 });
+
+import {chooseCover,filterPhotos,movePhoto,replacePhoto} from '../lib/project-photos.ts';
+import {sourceId,downloadSource} from '../lib/mybox-video.ts';
+test('reselect cover, reorder, multi-remove, replace and save existing photos',async()=>{
+  const db=makeDb();
+  try{
+    const {data}=await readPortfolio(db);
+    const images=Array.from({length:6},(_,i)=>({src:'/media/photo-'+i+'.webp',alt:'image '+i,caption:'caption '+i}));
+    const work={...data.projects[0],images,cover:images[0].src,thumbnail:'/media/mini.webp',published:true};
+    const chosen={...work,...chooseCover(images[4])};
+    assert.equal(chosen.thumbnail,undefined);
+    assert.equal(chosen.cover,images[4].src);
+    assert.equal(movePhoto(images,4,1)[1].src,chosen.cover);
+    assert.equal(images[1].alt,'image 1');
+    const fewer=filterPhotos(chosen,[0,2,4]);
+    assert.deepEqual(fewer.images.map(p=>p.alt),['image 1','image 3','image 5']);
+    assert.equal(fewer.cover,images[1].src);
+    const next=replacePhoto(fewer,0,'/media/updated.webp');
+    assert.equal(next.cover,'/media/updated.webp');
+    assert.equal(next.images[0].caption,'caption 1');
+    assert.equal(filterPhotos(next,[0,1,2]).cover,'');
+    assert.equal(filterPhotos(next,[1],true).images[0].src,images[3].src);
+    const separate={...work,cover:'/media/other.webp'};
+    assert.equal(filterPhotos(separate,[0,1]).cover,separate.cover);
+    data.projects[0]=next;
+    await savePortfolio(db,portfolioSchema.parse(data),0);
+    const saved=(await readPortfolio(db)).data.projects[0];
+    assert.equal(saved.cover,next.cover);
+    assert.equal(saved.youtubeUrl,work.youtubeUrl);
+    assert.deepEqual(saved.images,next.images);
+  }finally{db.sqlite.close();}
+});
+test('MYBOX extraction restricts the file and only sends credentials to the API',async()=>{
+  const cat={owner:'owner',share:'demo',group:'1234',list:{'123456':'987'}};
+  const url='https://mybox.naver.com/share/list/viewer/'+btoa('owner|123456|F|1234')+'?shareKey=demo';
+  const id=sourceId(url,cat);
+  assert.equal(atob(id),'owner|123456|F|0');
+  assert.equal(sourceId(url+'2',cat),null);
+  assert.equal(sourceId(url+'&resourceKey='+btoa('owner|123|D|1234'),cat),null);
+  let count=0;
+  const result=await downloadSource(id,'testing-only',async (link,init)=>{
+    assert.equal(init.redirect,'manual');
+    if(!count++){assert.equal(new URL(link).hostname,'open-api.mybox.naver.com');assert.equal(init.headers.Authorization,'Bearer testing-only');return Response.json({downloadUrl:'https://storage.mybox.naver.com/video'});}
+    assert.equal(init.headers,undefined);
+    return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'video/mp4'}});
+  });
+  assert.equal(count,2);assert.equal((await result.arrayBuffer()).byteLength,3);
+  await assert.rejects(downloadSource(id,'test',async()=>Response.json({downloadUrl:'https://naver.com.invalid/video'})),/storage/);
+});
