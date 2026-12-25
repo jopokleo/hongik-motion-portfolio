@@ -149,8 +149,13 @@ try {
   first.published=true;
   first.thumbnail=preview;
   const putDraft=content=>get('/api/admin/content',{method:'PUT',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify(content)});
+  draft.data.projects.push({id:'empty-work-test',published:true});
   const publish=await putDraft(draft);
   assert.equal(publish.status,200);
+  const emptyWork=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='empty-work-test');
+  assert.equal(emptyWork.title,'제목 없는 작품');
+  assert.equal(emptyWork.cover,'/assets/work-cover.svg');
+  assert.ok((await (await get('/work/empty-work-test')).text()).includes('제목 없는 작품'));
   const firstImage=await get(preview);
   assert.equal(firstImage.status,200);
   assert.match(firstImage.headers.get('cache-control'),/no-cache/);

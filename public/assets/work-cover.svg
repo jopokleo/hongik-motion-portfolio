@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="base" x2="1" y2="1"><stop stop-color="#23272D"/><stop offset="1" stop-color="#101115"/></linearGradient>
+    <linearGradient id="arc" x2=".9" y2="1"><stop stop-color="#d1f266"/><stop offset=".45" stop-color="#576447"/><stop offset="1" stop-color="#191b20"/></linearGradient>
+  </defs>
+  <path fill="url(#base)" d="M0 0H1600V900H0Z"/>
+  <g transform="rotate(-32 800 450)" stroke="url(#arc)" fill="none" stroke-width="3">
+    <ellipse cx="800" cy="450" rx="570" ry="235"/>
+    <ellipse cx="800" cy="450" rx="550" ry="260"/>
+    <ellipse cx="800" cy="450" rx="530" ry="285"/>
+    <ellipse cx="800" cy="450" rx="510" ry="310"/>
+    <ellipse cx="800" cy="450" rx="490" ry="335"/>
+    <ellipse cx="800" cy="450" rx="470" ry="360"/>
+  </g>
+  <text x="800" y="505" fill="#f7f7f5" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="180" letter-spacing="-12">hk<tspan fill="#d1f266">.</tspan></text>
+</svg>

@@ -104,3 +104,26 @@ test('MYBOX maps exact owner, folder and file without rounding long IDs or expos
   for(const input of [personal(folder),personal(file,file),personal(file,folder,'other'),personal().replace(file,folder),personal().replace('.com','.com.example'),link,'invalid'])assert.equal(sharedVideo(input,catalog),'');
   assert.equal(sharedVideo(personal(),null),'');
 });
+
+test('empty works save as drafts or publish with display-only defaults',async()=>{
+  const db=makeDb();
+  try {
+    const {data}=await readPortfolio(db);
+    const minimal=portfolioSchema.parse({...data,categories:[],projects:[
+      {id:'draft-only'}, {id:'blank',published:true},
+      {id:'link-only',published:true,youtubeUrl:'https://mybox.naver.com/share/list/viewer/abc?shareKey=example'},
+      {id:'image-only',published:true,images:[{src:'/media/frame.png',alt:'',caption:''}]}
+    ]});
+    await savePortfolio(db,minimal,0);
+    const saved=(await readPortfolio(db)).data;
+    const publicWorks=publicPortfolio(saved).projects;
+    assert.deepEqual(publicWorks.map(p=>p.id),['blank','link-only','image-only']);
+    assert.equal(publicWorks[0].title,'제목 없는 작품');
+    assert.equal(publicWorks[1].cover,'/assets/work-cover.svg');
+    assert.equal(publicWorks[2].cover,'/media/frame.png');
+    assert.equal(saved.projects[1].title,'');
+    assert.equal(saved.projects[1].cover,'');
+    assert.deepEqual(saved.projects[1].categories,[]);
+    assert(!portfolioSchema.safeParse({...saved,projects:[{id:'bad',youtubeUrl:'javascript:alert(1)'}]}).success);
+  } finally {db.sqlite.close();}
+});

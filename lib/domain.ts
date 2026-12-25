@@ -5,14 +5,16 @@ const text = (max: number) => z.string().max(max);
 const localImage = z.string().max(300).refine(v => v === '' || /^(?:\/?assets\/images\/[a-zA-Z0-9_.-]+\.(?:webp|png|jpe?g)|\/media\/[a-z0-9-]+\.(?:webp|png|jpg))$/.test(v), '업로드한 이미지 또는 기존 이미지 경로를 선택해 주세요.');
 export const categorySchema = z.object({id:safeId,label:z.string().trim().min(1).max(40),parentId:safeId.nullable().default(null),order:z.number().int().min(0).max(10000).default(0)});
 export const projectSchema = z.object({
-  id:safeId,title:z.string().trim().min(1,'작품명을 입력해 주세요.').max(120),subtitle:text(150).default(''),
-  categories:z.array(safeId).min(1,'카테고리를 선택해 주세요.').max(30),year:text(20).default(''),order:z.number().int().min(0).max(10000),
-  featured:z.boolean(),sample:z.boolean(),published:z.boolean(),cover:localImage,thumbnail:localImage.optional(),coverAlt:text(500),
-  youtubeUrl:text(1000).refine(v => !v || !!youtubeId(v) || myboxVideo(v),'유튜브 링크 또는 MYBOX에서 영상을 연 뒤 복사한 주소를 입력해 주세요.'),
-  summary:text(2000),overview:text(20000),roles:z.array(text(200)).max(40),tools:z.array(text(100)).max(40),
-  process:z.array(z.object({title:text(200),text:text(10000)})).max(30),
-  images:z.array(z.object({src:localImage,alt:text(500),caption:text(1000)})).max(40),
-}).superRefine((p,ctx)=>{if(p.published && !p.cover)ctx.addIssue({code:'custom',path:['cover'],message:'공개하려면 대표 이미지를 등록해 주세요.'});});
+  id:safeId,title:z.string().trim().max(120).default(''),subtitle:text(150).default(''),
+  categories:z.array(safeId).max(30).default([]),year:text(20).default(''),order:z.number().int().min(0).max(10000).default(0),
+  featured:z.boolean().default(false),sample:z.boolean().default(false),published:z.boolean().default(false),
+  cover:localImage.default(''),thumbnail:localImage.optional(),coverAlt:text(500).default(''),
+  youtubeUrl:text(1000).refine(v => !v || !!youtubeId(v) || myboxVideo(v),'유튜브 링크 또는 MYBOX에서 영상을 연 뒤 복사한 주소를 입력해 주세요.').default(''),
+  summary:text(2000).default(''),overview:text(20000).default(''),
+  roles:z.array(text(200)).max(40).default([]),tools:z.array(text(100)).max(40).default([]),
+  process:z.array(z.object({title:text(200),text:text(10000)})).max(30).default([]),
+  images:z.array(z.object({src:localImage,alt:text(500),caption:text(1000)})).max(40).default([]),
+});
 export const profileSchema = z.object({
   phone:z.string().trim().max(40).refine(v=>!v||(/^\+?[0-9() .-]+$/.test(v)&&v.replace(/\D/g,'').length>=7),'전화번호를 숫자와 하이픈으로 입력해 주세요.').default(''),
   careerDetails:text(30000).default(''),
@@ -45,7 +47,10 @@ export function youtubeId(value:string):string|null {
     const parts=u.pathname.split('/').filter(Boolean);return ['embed','shorts','live'].includes(parts[0])?valid(parts[1]):valid(u.searchParams.get('v'));
   }catch{return null;}
 }
-export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {...data,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order)};}
+export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {...data,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order).map(p=>({
+    ...p,title:p.title||'제목 없는 작품',
+    cover:p.cover||p.images.find(i=>i.src)?.src||p.thumbnail||'/assets/work-cover.svg'
+  }))};}
 export function imageRefs(data:Portfolio,onlyPublic=false){return new Set(data.projects.filter(p=>!onlyPublic||p.published).flatMap(p=>[p.cover,...(p.thumbnail?[p.thumbnail]:[]),...p.images.map(i=>i.src)]));}
 export function sniffImage(bytes:Uint8Array){
   if(bytes.length<12)return null;
