@@ -114,7 +114,7 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
     setConnecting(true);setConnectionError('');
     try{
       const res=await fetch('/api/admin/mybox',{method:'POST',headers:{'X-Portfolio-Editor':'1','Content-Type':'text/plain;charset=UTF-8'},body:url});
-      const result=await res.json();
+      const result=await res.json() as {catalog?:MyboxCatalog;error?:string};
       if(!res.ok||!result.catalog)throw Error(result.error||'목록을 불러오지 못했습니다.');
       setCatalog(result.catalog);
       toast.success('공유 영상 '+Object.keys(result.catalog.list).length+'개 연결 완료');
