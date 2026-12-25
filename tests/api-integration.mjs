@@ -6,6 +6,8 @@ import {createHash} from 'node:crypto';
 const origin='https://demo.example';
 let owner, write;
 const pending=new Map();
+let mockToken='test-MYBOX-connection-first';
+let storageRequests=0;
 const [folder] = process.argv.slice(2);
 const mf = new Miniflare({
   modules:true, modulesRoot:resolve('dist/server'), scriptPath:resolve('dist/server/index.js'),
@@ -15,6 +17,11 @@ const mf = new Miniflare({
   bindings:{PORTFOLIO_ORIGIN:origin,OWNER_GITHUB_ID:'123',GITHUB_CLIENT_ID:'demo',GITHUB_CLIENT_SECRET:'integration-test-only-secret-of-sufficient-length'},
   outboundService:async req=>{
     const url=new URL(req.url);
+    if(url.href==='https://open-api.mybox.naver.com/v1/drive/storage'){
+      storageRequests++;
+      assert.equal(req.method,'GET');
+      return req.headers.get('Authorization')==='Bearer '+mockToken?Response.json({quotaBytes:4096,usedBytes:512}):new Response(null,{status:401});
+    }
     if (url.href==='https://github.com/login/oauth/access_token'){
       const params=new URLSearchParams(await req.text());
       const code=params.get('code'),challenge=pending.get(code); pending.delete(code);
@@ -102,6 +109,41 @@ try {
   for (const route of ['/','/gallery','/about','/api/portfolio']) assert.equal((await get(route)).status,200,route);
   for (const route of ['/api/admin/content','/api/admin/migration']) assert.equal((await get(route)).status,401,route);
   assert.equal((await get('/api/admin/content',{headers:{'cf-access-jwt-assertion':'invalid'}})).status,401);
+  const settings='/api/admin/mybox/connection';
+  const manage=(action,token='',headers=write,expires='')=>get(settings,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({action,token,expires})});
+  assert.equal((await get(settings)).status,401);
+  assert.equal((await manage('connect',mockToken,{origin,'X-Portfolio-Editor':'1'})).status,401);
+  assert.equal((await manage('connect',mockToken,{...write,origin:'https://example.org'})).status,403);
+  assert.equal(storageRequests,0);
+  const readStatus=async()=>await (await get(settings,{headers:owner})).json();
+  assert.equal((await readStatus()).configured,false);
+  const verified=await manage('connect',mockToken,write,'2099-01-01');
+  assert.equal(verified.status,200);
+  assert.equal(verified.headers.get('cache-control'),'no-store');
+  const info=await verified.json();
+  assert.equal(info.configured,true);assert.equal(info.expires,'2099-01-01');
+  assert.ok(!JSON.stringify(info).includes(mockToken));
+  const stored=()=>db.prepare('SELECT sealed FROM mybox_connection WHERE id=1').first('sealed');
+  const ciphertext=await stored();assert.ok(ciphertext&&!ciphertext.includes(mockToken));
+  assert.equal((await manage('check')).status,200);
+  assert.equal((await manage('connect','bad-token')).status,422);
+  assert.equal(await stored(),ciphertext);
+  assert.equal((await manage('check')).status,200);
+  assert.equal((await manage('connect',mockToken,write,'2020-01-01')).status,400);
+  for(const endpoint of ['/admin','/api/admin/migration','/api/admin/content','/api/portfolio',settings]){
+    const output=await (await get(endpoint,{headers:owner})).text();
+    assert(!output.includes(mockToken)&&!output.includes(ciphertext),endpoint);
+  }
+  mockToken='test-MYBOX-connection-second';
+  assert.equal((await manage('check')).status,422);
+  assert.equal((await readStatus()).invalid,true);
+  assert.equal((await manage('connect',mockToken)).status,200);
+  assert.notEqual(await stored(),ciphertext);
+  assert.equal((await manage('check')).status,200);
+  assert.equal((await manage('disconnect')).status,200);
+  assert.equal(await stored(),null);
+  assert.equal((await readStatus()).configured,false);
+  assert.equal((await manage('check')).status,400);
   const videoSource=headers=>get('/api/admin/mybox/video',{method:'POST',headers,body:JSON.stringify({viewer:'https://mybox.naver.com/share/list/viewer/abc?shareKey=invalid',token:'test-only'})});
   assert.equal((await videoSource({origin,'X-Portfolio-Editor':'1'})).status,401);
   assert.equal((await videoSource({...write,origin:'https://other.example'})).status,403);

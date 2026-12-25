@@ -17,16 +17,16 @@ type Props={
   remember:(src:string,file:Blob)=>void;storageKey:string;categories:Category[];
   onImport:(p:Project,original:string)=>void;onBusy:(v:boolean)=>void;
   catalog:MyboxCatalog|null;entry:{title:string;url:string}|null;onConnect:(url:string)=>Promise<void>;
-  sourceConfigured:boolean;token:string;setToken:(s:string)=>void;
+  sourceConfigured:boolean;openSettings:()=>void;
 };
-export default function VideoImporter({categories,onImport,onBusy,remember,storageKey,catalog,entry,onConnect,sourceConfigured,token,setToken}:Props){
+export default function VideoImporter({categories,onImport,onBusy,remember,storageKey,catalog,entry,onConnect,sourceConfigured,openSettings}:Props){
  const [url,setUrl]=useState(''),[title,setTitle]=useState(''),[notes,setNotes]=useState(''),[summary,setSummary]=useState(''),[category,setCategory]=useState('');
  const [file,setFile]=useState<File|null>(null),[source,setSource]=useState(''),[frames,setFrames]=useState<Frame[]>([]),[cover,setCover]=useState(0),[target,setTarget]=useState(0),[busy,setBusy]=useState(''),[progress,setProgress]=useState(0),[error,setError]=useState('');
  const shared=sharedVideo(url,catalog)||(myboxVideo(url)?url:'');
  const yt=youtubeId(url);
  const [auto,setAuto]=useState(true);
  const [notice,setNotice]=useState('');
- const canCapture=!!file||!!(shared&&(token||sourceConfigured));
+ const canCapture=!!file||!!(shared&&sourceConfigured);
  const issue=url.length>videoAddressLimit?'영상 주소는 8,192자까지 입력할 수 있습니다.':!url||shared||yt?'':isPersonal(url)?(catalog?'공유 목록에 없는 영상입니다. 공유 폴더에서 영상 재생 주소를 복사하세요.':'처음 한 번은 공유 폴더에서 영상 재생 주소를 넣고 링크 확인을 눌러 주세요.'):'유튜브 링크나 MYBOX 개별 영상 주소를 입력하세요. 폴더 주소는 사용할 수 없습니다.';
  const [optimize,setOptimize]=useState(false);
  const [retry,setRetry]=useState(false);
@@ -85,7 +85,7 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
    setBusy('대표 장면 찾는 중');setProgress(0);setError('');
    const c=new AbortController();controller.current=c;
    try{
-     const original=file||await readOriginal(shared,token,c.signal,setBusy);
+     const original=file||await readOriginal(shared,c.signal,setBusy);
      setBusy('대표 장면 찾는 중');
      const result=await extractFrames(original,setProgress,c.signal);
      c.signal.throwIfAborted();
@@ -146,10 +146,7 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
    <a className="underline" href={shared} target="_blank" rel="noopener noreferrer">방문자용 공유 영상 확인 ↗</a>
    {isPersonal(url)&&<a className="underline" href={url} target="_blank" rel="noopener noreferrer">내 MYBOX에서 원본 확인 ↗</a>}
    <p className="studio-note">MYBOX는 새 창에서 재생됩니다. 공유 폴더의 다른 파일도 보일 수 있습니다.</p>
-   {!sourceConfigured&&<details><summary className="cursor-pointer">원본 자동 불러오기 설정 (선택)</summary>
-     <Input autoComplete="off" aria-label="MYBOX 개인 액세스 토큰" type="password" spellCheck={false} value={token} disabled={disabled} placeholder="MYBOX 개인 액세스 토큰" onChange={e=>setToken(e.target.value.trim())}/>
-     <p className="studio-note">원본을 브라우저로 내려받을 때 사용합니다. 토큰은 이 탭에서만 유지하고 서버에 저장하지 않습니다. <a className="underline" href="https://developers.mybox.naver.com/getting-started" target="_blank" rel="noreferrer">발급 안내 ↗</a></p>
-   </details>}
+   <div><Button type="button" size="sm" variant="outline" disabled={disabled} onClick={openSettings}>{sourceConfigured?'MYBOX 연결 관리':'MYBOX 연결 설정'}</Button></div>
  </div>}
  <label className={`studio-drop ${disabled?'is-disabled':''}`} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(disabled)return;const f=e.dataTransfer.files[0];if(f){if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}><Upload/><strong>{file?file.name:'MP4 파일을 놓거나 선택하세요'}</strong><span>원본은 기기에서 처리하고, 선택한 사진만 저장합니다.</span><input aria-label="원본 MP4 선택" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={disabled} onChange={e=>{const f=e.target.files?.[0];if(f){if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}/></label>
  <p className="studio-note">링크만으로도 등록할 수 있습니다. 장면을 추출하려면 MP4를 선택하거나 MYBOX 원본 불러오기를 설정하세요.</p>

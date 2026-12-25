@@ -1,4 +1,4 @@
-import {env} from 'cloudflare:workers';
+import {storedToken} from '@/lib/mybox-connection';
 import {adminIdentity,boundedBody,checkWriteRequest,errorResponse,json} from '@/lib/server';
 import {unlockCatalog} from '@/lib/mybox-server';
 import {myboxVideo} from '@/lib/domain';
@@ -14,10 +14,11 @@ export async function POST(req:Request){
   try{
     const data=JSON.parse(new TextDecoder().decode(body));
     viewer=data.viewer;
-    token=data.token?.trim()||(env as unknown as {MYBOX_PAT?:string}).MYBOX_PAT||'';
+
     if(typeof viewer!=='string'||!myboxVideo(viewer))throw Error();
   }catch{return json({error:'MYBOX 공유 영상 주소를 확인하세요.'},400);}
-  if(!token||token.length>4096||/\s/.test(token))return json({error:'MYBOX 개인 액세스 토큰을 입력하거나 원본 MP4를 선택하세요.'},400);
+  try{token=await storedToken();}catch{return json({error:'MYBOX 연결 설정에서 토큰을 다시 등록하세요.'},409);}
+  if(!token||token.length>4096||/\s/.test(token))return json({error:'MYBOX 연결 설정을 완료하거나 원본 MP4를 선택하세요.'},400);
   let id:string|null=null;
   try{
     const catalog=await unlockCatalog(new URL(viewer).searchParams.get('shareKey')!);

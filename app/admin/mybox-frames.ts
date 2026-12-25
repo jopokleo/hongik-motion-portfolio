@@ -1,7 +1,7 @@
-export async function readOriginal(viewer:string,token:string,signal:AbortSignal,report:(v:string)=>void){
+export async function readOriginal(viewer:string,signal:AbortSignal,report:(v:string)=>void){
   report('MYBOX 원본 연결 중');
   const res=await fetch('/api/admin/mybox/video',{method:'POST',signal,cache:'no-store',
-    headers:{'X-Portfolio-Editor':'1','Content-Type':'application/json'},body:JSON.stringify({viewer,token})});
+    headers:{'X-Portfolio-Editor':'1','Content-Type':'application/json'},body:JSON.stringify({viewer})});
   if(!res.ok){
     const issue=await res.json().catch(()=>null) as {error?:string}|null;
     throw Error(issue?.error||'원본을 가져오지 못했습니다. 로그인 상태를 확인하세요.');

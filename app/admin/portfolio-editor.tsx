@@ -1,5 +1,6 @@
 'use client';
 import {replacePhoto} from '@/lib/project-photos';
+import MyboxSettings from './mybox-settings';
 import WorkPhotos from './work-photos';
 import {takeEntry} from './mybox-entry';
 import {isPersonal,sharedVideo,type MyboxCatalog} from '@/lib/mybox';
@@ -142,7 +143,8 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
 
   }
   function addProject(link='',name=''){const id=`work-${crypto.randomUUID()}`;const value:Project={id,title:name,subtitle:'',categories:[],year:'',order:Math.min(10000,Math.max(0,...draft.projects.map(p=>p.order))+1),featured:false,sample:false,published:false,cover:'',coverAlt:'',youtubeUrl:link,summary:'',overview:'',roles:[],tools:[],process:[],images:[]};setDraft(prev=>({...prev,projects:[...prev.projects,value]}));setSelected(id);setTab('works');return value;}
-  const [pat,setPat]=useState('');
+  const [showConnection,setShowConnection]=useState(false);
+  const [connected,setConnected]=useState(sourceConfigured);
   async function replaceImage(index:number,file:File){
     if(!project||pending)return false;
     setUploading(true);setProgress('사진 교체 중');setError('');
@@ -207,7 +209,8 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
 
   return <main className="admin-shell"><Toaster theme="dark" richColors position="bottom-right"/>
     <header className="admin-header"><a className="admin-brand" href="/" target="_blank" rel="noreferrer">hk<span>.</span></a><div><p className="admin-eyebrow">PORTFOLIO STUDIO</p><h1>포트폴리오 관리</h1></div><div className="admin-account"><span>{email}</span><MigrationBackup disabled={dirty||busy}/><form method="post" action={signOutUrl} onSubmit={()=>{try{sessionStorage.removeItem(draftKey);sessionStorage.removeItem(draftKey+':video');}catch{}}}><button type="submit">로그아웃</button></form></div></header>
-    <div className="admin-topbar"><p>작품을 정리하고, 새로운 이야기를 추가하세요.</p><a href="/" target="_blank" rel="noreferrer">사이트 보기 <ArrowUpRight size={16}/></a></div>
+    {showConnection&&<MyboxSettings close={()=>setShowConnection(false)} changed={setConnected}/>}
+    <div className="admin-topbar"><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setShowConnection(true)}><span aria-hidden="true" style={{color:connected?'#68e3b6':'#94a3b8'}}>●</span> MYBOX 연결 설정</Button><a href="/" target="_blank" rel="noreferrer">사이트 보기 <ArrowUpRight size={16}/></a></div>
     <div className="admin-savebar"><div><strong aria-live="polite">{uploading?(progress||'영상·사진 처리 중…'):dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${new Date(saved.updatedAt).toLocaleString('ko-KR')}`:'기존 포트폴리오를 불러왔습니다.'}</small></div><Button onClick={save} disabled={busy||!dirty} className="save-button">{saving?<Loader2 className="animate-spin"/>:<Save/>}{saving?'저장 중':'변경 내용 저장'}</Button></div>
     {restored&&dirty&&<div className="admin-error" role="status">이 탭에서 저장하지 않은 내용을 복구했습니다. <Button disabled={busy} variant="outline" onClick={()=>setConfirm({title:'복구한 내용을 버릴까요?',body:'마지막으로 저장한 상태로 돌아갑니다.',action:()=>{setDraft(saved.data);setSelected(saved.data.projects[0]?.id||null);setRestored(false);setPending(null);}})}>저장본으로 돌아가기</Button></div>}
     {pending&&<div className="admin-error"><p>{draft.projects.find(p=>p.id===pending.id)?.title||'새 작품'} · 완료한 사진 {pending.index}장 / 전체 {pending.files.length}장</p><Button disabled={busy} onClick={()=>void runBatch(pending)}>중단된 사진부터 재시도</Button> <Button disabled={busy} variant="ghost" onClick={()=>{setPending(null);setError('');}}>남은 전송 취소</Button></div>}
@@ -215,7 +218,7 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     <Tabs value={tab} onValueChange={v=>{if(!busy){setTab(v);}}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger></TabsList>
       <TabsContent value="import">
         <VideoImporter storageKey={draftKey+':video'} remember={remember} categories={categories}
-          catalog={catalog} entry={entry} onConnect={connectList} sourceConfigured={sourceConfigured} token={pat} setToken={setPat}
+          catalog={catalog} entry={entry} onConnect={connectList} sourceConfigured={connected} openSettings={()=>setShowConnection(true)}
           onBusy={setUploading} onImport={imported}/>
       </TabsContent>
       <TabsContent value="works"><div className="works-layout"><section className="admin-worklist" aria-label="작품 목록"><div className="list-heading"><h2>작품 목록</h2><Button size="sm" onClick={()=>addProject()} disabled={busy}><Plus size={16}/>작품 추가</Button></div><div className="work-list-items">{[...draft.projects].sort((a,b)=>a.order-b.order).map(p=><button type="button" key={p.id} disabled={busy} className={`work-list-item ${selected===p.id?'selected':''}`} onClick={()=>{setSelected(p.id);}}><div className="work-thumb">{p.cover?<img loading="lazy" decoding="async" src={listPreview(p)} onError={e=>{const original=imageUrl(p.cover);if(e.currentTarget.getAttribute('src')!==original)e.currentTarget.src=original;}} alt=""/>:<ImagePlus size={22}/>}</div><span><strong>{p.title||'새 작품'}</strong><small>{p.published?'공개':'숨김'}{p.featured?' · 메인 노출':''}{p.sample?' · 샘플':''}</small></span></button>)}{!draft.projects.length&&<div className="admin-empty"><ImagePlus/><p>첫 작품을 추가해 보세요.</p></div>}</div></section>
