@@ -127,3 +127,14 @@ test('empty works save as drafts or publish with display-only defaults',async()=
     assert(!portfolioSchema.safeParse({...saved,projects:[{id:'bad',youtubeUrl:'javascript:alert(1)'}]}).success);
   } finally {db.sqlite.close();}
 });
+
+import {cleanVideoAddress,myboxVideo,videoAddressLimit} from '../lib/domain.ts';
+test('MYBOX long links preserve the final query parameter and fail visibly above the limit',()=>{
+  const start='https://mybox.naver.com/share/list/viewer/abc?shareKey=demo&resourceKey=';
+  const end='&fileId=123%3A456&orderKey=desc';
+  const link=start+'a'.repeat(videoAddressLimit-start.length-end.length)+end;
+  assert.equal(cleanVideoAddress(' '+link.slice(0,1000)+'\r\n  '+link.slice(1000)+' '),link);
+  assert.equal(myboxVideo(link),true);
+  assert.equal(myboxVideo(link+'x'),false);
+  assert.equal(cleanVideoAddress(start+'x\\&fileId=123%3A456&amp;orderKey=desc'),start+'x'+end);
+});

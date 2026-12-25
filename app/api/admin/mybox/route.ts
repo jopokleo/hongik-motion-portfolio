@@ -1,5 +1,5 @@
 import {adminIdentity,boundedBody,checkWriteRequest,errorResponse,HttpError,json,mediaDb} from '@/lib/server';
-import {myboxVideo} from '@/lib/domain';
+import {myboxVideo,videoAddressLimit,cleanVideoAddress} from '@/lib/domain';
 import {loadCatalog,unlockCatalog} from '@/lib/mybox-server';
 export const dynamic='force-dynamic';
 
@@ -10,7 +10,7 @@ export async function POST(request:Request){
     const db=mediaDb();
     const existing=await loadCatalog(db);
     if(existing)return json({catalog:existing});
-    const url=new TextDecoder().decode(await boundedBody(request,2048)).trim();
+    const url=cleanVideoAddress(new TextDecoder().decode(await boundedBody(request,videoAddressLimit*4)));
     if(!myboxVideo(url))return json({error:'공유 목록 미연결 · 처음 한 번만 공유 영상 주소로 연결하세요.'},400);
     const share=new URL(url).searchParams.get('shareKey')!;
     try{

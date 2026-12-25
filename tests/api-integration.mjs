@@ -44,7 +44,7 @@ try {
   assert.equal(foreign.status,403);
   assert.match(await foreign.text(),/요청 출처/);
   assert.equal((await submit('null','url=test')).status,403);
-  assert.equal((await submit(origin,'url='+'a'.repeat(4097))).status,413);
+  assert.equal((await submit(origin,'url='+'a'.repeat(8193))).status,413);
   const unknown=await submit(origin,'url='+encodeURIComponent('https://mybox.naver.com/share/list/viewer/test?shareKey=unknown'));
   assert.equal(unknown.status,400);
   assert.match(await unknown.text(),/포트폴리오 공유 폴더/);
@@ -150,8 +150,13 @@ try {
   first.thumbnail=preview;
   const putDraft=content=>get('/api/admin/content',{method:'PUT',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify(content)});
   draft.data.projects.push({id:'empty-work-test',published:true});
+  const longViewer='https://mybox.naver.com/share/list/viewer/item?shareKey=example&resourceKey='+'a'.repeat(7200)+'&orderKey=desc';
+  draft.data.projects.push({id:'long-address',youtubeUrl:longViewer,published:true});
   const publish=await putDraft(draft);
   assert.equal(publish.status,200);
+  const reloaded=await (await get('/api/admin/content',{headers:owner})).json();
+  assert.equal(reloaded.data.projects.find(p=>p.id==='long-address').youtubeUrl,longViewer);
+  assert.equal((await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='long-address').youtubeUrl,longViewer);
   const emptyWork=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='empty-work-test');
   assert.equal(emptyWork.title,'제목 없는 작품');
   assert.equal(emptyWork.cover,'/assets/work-cover.svg');

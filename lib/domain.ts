@@ -4,12 +4,16 @@ export const safeId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(90);
 const text = (max: number) => z.string().max(max);
 const localImage = z.string().max(300).refine(v => v === '' || /^(?:\/?assets\/images\/[a-zA-Z0-9_.-]+\.(?:webp|png|jpe?g)|\/media\/[a-z0-9-]+\.(?:webp|png|jpg))$/.test(v), '업로드한 이미지 또는 기존 이미지 경로를 선택해 주세요.');
 export const categorySchema = z.object({id:safeId,label:z.string().trim().min(1).max(40),parentId:safeId.nullable().default(null),order:z.number().int().min(0).max(10000).default(0)});
+export const videoAddressLimit=8192;
+export function cleanVideoAddress(value:string){
+  return value.trim().replace(/\r?\n[ \t]*/g,'').replace(/\\&/g,'&').replace(/&amp;/gi,'&');
+}
 export const projectSchema = z.object({
   id:safeId,title:z.string().trim().max(120).default(''),subtitle:text(150).default(''),
   categories:z.array(safeId).max(30).default([]),year:text(20).default(''),order:z.number().int().min(0).max(10000).default(0),
   featured:z.boolean().default(false),sample:z.boolean().default(false),published:z.boolean().default(false),
   cover:localImage.default(''),thumbnail:localImage.optional(),coverAlt:text(500).default(''),
-  youtubeUrl:text(1000).refine(v => !v || !!youtubeId(v) || myboxVideo(v),'유튜브 링크 또는 MYBOX에서 영상을 연 뒤 복사한 주소를 입력해 주세요.').default(''),
+  youtubeUrl:z.string().max(videoAddressLimit,'영상 주소는 8,192자까지 저장할 수 있습니다.').refine(v => !v || !!youtubeId(v) || myboxVideo(v),'유튜브 링크 또는 MYBOX에서 영상을 연 뒤 복사한 주소를 입력해 주세요.').default(''),
   summary:text(2000).default(''),overview:text(20000).default(''),
   roles:z.array(text(200)).max(40).default([]),tools:z.array(text(100)).max(40).default([]),
   process:z.array(z.object({title:text(200),text:text(10000)})).max(30).default([]),
@@ -63,7 +67,7 @@ export function sniffImage(bytes:Uint8Array){
 export function myboxVideo(value:string):boolean {
   try {
     const u=new URL(value);
-    return u.origin==='https://mybox.naver.com' && !u.username && !u.password &&
+    return value.length<=videoAddressLimit && u.origin==='https://mybox.naver.com' && !u.username && !u.password &&
       /^\/share\/list\/viewer\/[\w=-]+\/?$/.test(u.pathname) &&
       !!u.searchParams.get('shareKey')?.trim();
   } catch { return false; }

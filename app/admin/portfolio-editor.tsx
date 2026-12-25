@@ -16,11 +16,25 @@ import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/compo
 import {AlertDialog,AlertDialogContent,AlertDialogTitle,AlertDialogDescription,AlertDialogFooter,AlertDialogCancel,AlertDialogAction} from '@/components/ui/alert-dialog';
 import {Toaster} from '@/components/ui/sonner';
 import {toast} from 'sonner';
-import {myboxVideo,portfolioSchema,type Portfolio,type Project,type Profile} from '@/lib/domain';
+import {cleanVideoAddress,videoAddressLimit,myboxVideo,portfolioSchema,type Portfolio,type Project,type Profile} from '@/lib/domain';
 
 import MigrationBackup from './migration-backup';
 import VideoImporter from './video-importer';
 import PreviousContent from './previous-content';
+
+function VideoAddress({id,value,placeholder,onValue}:{id:string;value:string;placeholder:string;onValue:(value:string)=>void}){
+  const tooLong=value.length>videoAddressLimit;
+  return <>
+    <Textarea id={id} value={value} rows={5} wrap="soft" spellCheck={false} autoCapitalize="none"
+      autoComplete="off" inputMode="url" placeholder={placeholder} aria-describedby={id+'-length'}
+      aria-invalid={tooLong} onChange={e=>onValue(cleanVideoAddress(e.currentTarget.value))}
+      style={{display:'block',width:'100%',boxSizing:'border-box',minHeight:'9rem',maxHeight:'55vh',
+        resize:'vertical',whiteSpace:'pre-wrap',wordBreak:'break-all',overflowWrap:'anywhere',overflowX:'hidden'}}/>
+    <p className="field-hint" id={id+'-length'} style={{textAlign:'right',color:tooLong?'#ffb3aa':undefined}}>
+      {tooLong?'길이 초과 · 주소를 줄여 주세요. ':''}{value.length.toLocaleString('ko-KR')} / 8,192자
+    </p>
+  </>;
+}
 
 type Snapshot={data:Portfolio;revision:number;updatedAt:string|null};
 type Confirm={title:string;body:string;action:()=>void};
@@ -96,7 +110,7 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
   const [connecting,setConnecting]=useState(false);
   const [connectionError,setConnectionError]=useState('');
   const [address,setViewer]=useState('');
-  const converted=sharedVideo(address,catalog);
+  const converted=address.length<=videoAddressLimit?sharedVideo(address,catalog):'';
   const viewer=converted||address;
   const missing=!catalog?'공유 목록이 연결되지 않았습니다. 영상 가져오기에서 공유 영상 주소로 먼저 연결해 주세요.':'공유 목록에서 일치하는 영상을 찾지 못했습니다. 공유 폴더에서 영상을 열고 재생 화면의 주소를 붙여 넣으세요.';
   const [workName,setWorkName]=useState('');
@@ -176,8 +190,8 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
           <p className="field-hint">{catalog?'내 MYBOX에서 영상을 열고 주소를 붙여 넣으세요. 공유 목록 '+Object.keys(catalog.list).length+'개와 대조해 자동 연결합니다.':'공유 목록 미연결 · 공유 영상 주소로 초안을 만들면 모든 기기에서 개인용 주소를 쓸 수 있도록 목록도 연결합니다.'}</p>
           <div className="grid gap-4 my-4">
             <Field label="MYBOX 영상 주소" id="viewer">
-              <Input id="viewer" type="url" maxLength={1000} value={address} onChange={e=>setViewer(e.target.value.trim())} placeholder="내 MYBOX 또는 공유 영상 주소"/>
-              {viewer && (myboxVideo(viewer)
+              <VideoAddress id="viewer" value={address} onValue={setViewer} placeholder="내 MYBOX 또는 공유 영상 주소"/>
+              {viewer && address.length<=videoAddressLimit && (myboxVideo(viewer)
                 ? <a className="underline" href={viewer} target="_blank" rel="noopener noreferrer">{converted?'공유 영상 자동 연결 완료 · 영상 확인 ↗':'영상 확인 ↗'}</a>
                 : <p role="alert">{isPersonal(address)?missing:'폴더 대신 영상 재생 화면의 주소를 복사하세요.'}</p>)}
             </Field>
@@ -208,8 +222,7 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
         <div className="editor-section"><h3>기본 정보</h3><p className="field-hint">모두 선택 사항입니다. 빈 항목이 있어도 저장하거나 공개할 수 있습니다.</p><Field label="작품명 (선택)" id="work-title"><Input id="work-title" value={project.title} maxLength={120} placeholder="예: 마그네틱 타겟 키트 홍보영상" onChange={e=>updateProject(project.id,{title:e.target.value})}/></Field>
         <div className="field-columns"><Field label="영문 제목 / 부제" id="work-subtitle"><Input id="work-subtitle" value={project.subtitle} maxLength={150} onChange={e=>updateProject(project.id,{subtitle:e.target.value})}/></Field><Field label="제작 연도" id="work-year"><Input id="work-year" value={project.year} maxLength={20} placeholder="2026" onChange={e=>updateProject(project.id,{year:e.target.value})}/></Field></div>
         <Field label="카테고리 (선택)" hint="선택하지 않으면 전체 목록에만 표시됩니다."><div className="category-checks">{categories.map(c=><label key={c.id}><Checkbox checked={project.categories.includes(c.id)} onCheckedChange={checked=>updateProject(project.id,p=>({...p,categories:checked?[...p.categories,c.id]:p.categories.filter(id=>id!==c.id)}))}/>{c.parentId?`${categories.find(p=>p.id===c.parentId)?.label} / `:''}{c.label}</label>)}</div>{!categories.length&&<p className="field-hint">카테고리는 나중에 추가할 수 있습니다.</p>}</Field>
-        <Field label="영상 주소 · YouTube / MYBOX" id="work-youtube" hint={myboxVideo(project.youtubeUrl)?'MYBOX가 새 창에서 열립니다. 공유 폴더의 다른 파일도 노출될 수 있습니다. 유튜브 주소로 덮어쓰고 저장하면 페이지 내 재생으로 바뀝니다.':'유튜브 링크 또는 MYBOX 공유 영상 재생 화면의 주소를 붙여 넣으세요.'}><Input id="work-youtube" value={project.youtubeUrl} placeholder="https://youtu.be/…" onChange={e=>{
-            const input=e.target.value.trim();
+        <Field label="영상 주소 · YouTube / MYBOX" id="work-youtube" hint={myboxVideo(project.youtubeUrl)?'MYBOX가 새 창에서 열립니다. 공유 폴더의 다른 파일도 노출될 수 있습니다. 유튜브 주소로 덮어쓰고 저장하면 페이지 내 재생으로 바뀝니다.':'유튜브 링크 또는 MYBOX 공유 영상 재생 화면의 주소를 붙여 넣으세요.'}><VideoAddress id="work-youtube" value={project.youtubeUrl} placeholder="YouTube 또는 MYBOX 영상 주소" onValue={input=>{
             const link=sharedVideo(input,catalog);
             if(isPersonal(input)&&!link){toast.error(missing);return;}
             updateProject(project.id,{youtubeUrl:link||input});
