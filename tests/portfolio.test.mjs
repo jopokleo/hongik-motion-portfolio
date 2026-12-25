@@ -87,3 +87,20 @@ test('MYBOX viewer stays private in drafts and can be replaced with YouTube',asy
     assert.equal(youtubeId(updated.youtubeUrl),'ABCDEFGHIJK');
   } finally {db.sqlite.close();}
 });
+
+import {sharedVideo} from '../lib/mybox.ts';
+test('MYBOX maps exact owner, folder and file without rounding long IDs or exposing personal parameters',()=>{
+  const file='3472000000000000001',folder='3472000000000000002';
+  const catalog={owner:'demo',group:'12345678',share:'example',list:{[file]:folder}};
+  const personal=(id=file,parent=folder,owner='demo')=>'https://mybox.naver.com/main/web/my/viewer?'+new URLSearchParams({
+    fileId:id+':123',fileResourceKey:btoa(owner+'|'+id+'|F|0'),resourceKey:btoa(owner+'|'+parent+'|D|0'),editable:'true'
+  });
+  const link=sharedVideo(personal(),catalog);
+  const u=new URL(link);
+  assert.equal(u.pathname,'/share/list/viewer/'+btoa('demo|'+file+'|F|12345678'));
+  assert.equal(u.searchParams.get('resourceKey'),btoa('demo|'+folder+'|D|12345678'));
+  assert.equal(u.searchParams.get('shareKey'),'example');
+  assert(!u.searchParams.has('editable'));
+  for(const input of [personal(folder),personal(file,file),personal(file,folder,'other'),personal().replace(file,folder),personal().replace('.com','.com.example'),link,'invalid'])assert.equal(sharedVideo(input,catalog),'');
+  assert.equal(sharedVideo(personal(),null),'');
+});
