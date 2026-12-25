@@ -109,6 +109,11 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
   const [catalog,setCatalog]=useState(initialCatalog);
   const [connecting,setConnecting]=useState(false);
   const [connectionError,setConnectionError]=useState('');
+  // Keep personal links in this editor only. Public projects use the shared URL.
+  const [originals,setOriginals]=useState<Record<string,string>>({});
+  function rememberOriginal(shared:string,personal:string){
+    if(shared&&isPersonal(personal))setOriginals(old=>({...old,[shared]:personal}));
+  }
   const [address,setViewer]=useState('');
   const converted=address.length<=videoAddressLimit?sharedVideo(address,catalog):'';
   const viewer=converted||address;
@@ -191,8 +196,9 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
           <div className="grid gap-4 my-4">
             <Field label="MYBOX 영상 주소" id="viewer">
               <VideoAddress id="viewer" value={address} onValue={setViewer} placeholder="내 MYBOX 또는 공유 영상 주소"/>
+              {isPersonal(address)&&address.length<=videoAddressLimit&&<a className="underline" href={address} target="_blank" rel="noopener noreferrer">내 MYBOX에서 원본 확인 ↗</a>}
               {viewer && address.length<=videoAddressLimit && (myboxVideo(viewer)
-                ? <a className="underline" href={viewer} target="_blank" rel="noopener noreferrer">{converted?'공유 영상 자동 연결 완료 · 영상 확인 ↗':'영상 확인 ↗'}</a>
+                ? <a className="underline" href={viewer} target="_blank" rel="noopener noreferrer">{converted?'방문자용 공유 영상 확인 ↗':'영상 확인 ↗'}</a>
                 : <p role="alert">{isPersonal(address)?missing:'폴더 대신 영상 재생 화면의 주소를 복사하세요.'}</p>)}
             </Field>
             {!catalog&&<div>
@@ -203,6 +209,7 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
           </div>
           <p className="field-hint">공개하면 방문자가 공유 폴더의 다른 파일도 열거나 내려받을 수 있습니다. 공개 범위와 공유 만료일을 확인하세요.</p>
           <Button className="mt-4" disabled={busy||connecting||Boolean(viewer&&!myboxVideo(viewer))} onClick={()=>{
+            if(converted)rememberOriginal(converted,address);
             if(viewer&&!catalog)void connectList(viewer);
             const existing=viewer&&draft.projects.find(p=>myboxVideo(p.youtubeUrl)&&new URL(p.youtubeUrl).pathname===new URL(viewer).pathname);
             if(existing){setSelected(existing.id);setTab('works');toast.info('이미 등록한 영상입니다. 기존 작품을 열었습니다.');return;}
@@ -226,8 +233,15 @@ export default function AdminEditor({initial,email,signOutUrl,catalog:initialCat
             const link=sharedVideo(input,catalog);
             if(isPersonal(input)&&!link){toast.error(missing);return;}
             updateProject(project.id,{youtubeUrl:link||input});
-            if(link)toast.success('MYBOX 공유 영상으로 자동 연결했습니다.');
-          }}/>{myboxVideo(project.youtubeUrl)&&<a className="underline" href={project.youtubeUrl} target="_blank" rel="noopener noreferrer">공유 영상 확인 ↗</a>}</Field></div>
+            if(link){
+              rememberOriginal(link,input);
+              toast.success('방문자용 공유 영상으로 연결했습니다.');
+            }
+          }}/>{myboxVideo(project.youtubeUrl)&&<>
+            {originals[project.youtubeUrl]&&<a className="underline" href={originals[project.youtubeUrl]} target="_blank" rel="noopener noreferrer">내 MYBOX에서 원본 확인 ↗</a>}
+            <a className="underline" href={project.youtubeUrl} target="_blank" rel="noopener noreferrer">방문자용 공유 영상 확인 ↗</a>
+            <p className="field-hint">폴더가 열리면 위 링크를 우클릭해 InPrivate 또는 시크릿 창에서 확인하세요.</p>
+          </>}</Field></div>
         <div className="editor-section"><h3>대표 이미지</h3><label className="photo-choice"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)}/> 새 사진 WebP 최적화 · 긴 변 최대 1920px</label><p className="field-hint">해제하면 원본을 유지합니다. 대표 이미지와 작업 사진 모두에 적용됩니다.</p><div className="cover-editor">{project.cover?<img src={imageUrl(project.cover)} alt={project.coverAlt||'대표 이미지 미리보기'}/>:<div className="cover-empty"><ImagePlus/><p>비워 두면 첫 작업 사진이나 기본 표지가 표시됩니다.</p></div>}</div><div className="upload-actions"><label className="upload-button"><ImagePlus size={16}/>{project.cover?'이미지 교체':'이미지 업로드'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void upload(e.target.files,'cover',project.id);e.target.value='';}}/></label>{project.cover&&<Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,{cover:'',thumbnail:undefined,coverAlt:''})}>대표 이미지 제거</Button>}</div><p className="field-hint">JPG, PNG, WebP · 한 장당 최대 8MB</p><Field label="대표 이미지 설명" id="cover-alt"><Input id="cover-alt" value={project.coverAlt} onChange={e=>updateProject(project.id,{coverAlt:e.target.value})} placeholder="이미지 내용을 짧게 설명해 주세요."/></Field></div>
         <div className="editor-section"><h3>프로젝트 설명</h3><Field label="짧은 소개" id="work-summary"><Textarea id="work-summary" rows={2} value={project.summary} onChange={e=>updateProject(project.id,{summary:e.target.value})}/><PreviousContent key={`${project.id}-summary`} projects={saved.data.projects} currentId={project.id} field="summary" value={project.summary} disabled={busy} onChange={v=>updateProject(project.id,{summary:v})}/></Field><Field label="상세 설명" id="work-overview"><Textarea id="work-overview" rows={6} value={project.overview} onChange={e=>updateProject(project.id,{overview:e.target.value})}/><PreviousContent key={`${project.id}-overview`} projects={saved.data.projects} currentId={project.id} field="overview" value={project.overview} disabled={busy} onChange={v=>updateProject(project.id,{overview:v})}/></Field><div className="field-columns"><Field label="담당 업무" id="work-roles" hint="한 줄에 하나씩 입력하세요."><Textarea id="work-roles" rows={4} value={project.roles.join('\n')} onChange={e=>updateProject(project.id,{roles:e.target.value.split('\n')})}/><PreviousContent key={`${project.id}-roles`} projects={saved.data.projects} currentId={project.id} field="roles" value={project.roles.join('\n')} disabled={busy} onChange={v=>updateProject(project.id,{roles:v.split('\n')})}/></Field><Field label="사용 도구" id="work-tools" hint="한 줄에 하나씩 입력하세요."><Textarea id="work-tools" rows={4} value={project.tools.join('\n')} onChange={e=>updateProject(project.id,{tools:e.target.value.split('\n')})}/><PreviousContent key={`${project.id}-tools`} projects={saved.data.projects} currentId={project.id} field="tools" value={project.tools.join('\n')} disabled={busy} onChange={v=>updateProject(project.id,{tools:v.split('\n')})}/></Field></div></div>
         <div className="editor-section"><div className="section-title"><h3>작업 포인트</h3><Button variant="outline" size="sm" onClick={()=>updateProject(project.id,p=>({...p,process:[...p.process,{title:'',text:''}]}))}><Plus size={15}/>항목 추가</Button></div>{project.process.map((item,index)=><div className="process-edit" key={index}><Input aria-label={`작업 포인트 ${index+1} 제목`} placeholder="예: 모델링과 소재 표현" value={item.title} onChange={e=>updateProject(project.id,p=>({...p,process:p.process.map((row,i)=>i===index?{...row,title:e.target.value}:row)}))}/><Textarea aria-label={`작업 포인트 ${index+1} 설명`} rows={3} value={item.text} onChange={e=>updateProject(project.id,p=>({...p,process:p.process.map((row,i)=>i===index?{...row,text:e.target.value}:row)}))}/><Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,p=>({...p,process:p.process.filter((_,i)=>i!==index)}))}>항목 제거</Button></div>)}</div>

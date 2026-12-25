@@ -235,6 +235,34 @@
     document.querySelector('#contact-content').innerHTML = `${email ? `<a class="email-link" href="mailto:${esc(encodeURIComponent(email))}">${esc(email)} <span aria-hidden="true">↗</span></a>` : '<p class="contact-pending">이메일 주소 등록 전</p>'}${phoneLink(profile.phone)}${resume ? `<a class="text-link resume-link" href="${esc(resume)}" target="_blank" rel="noopener noreferrer">이력서 보기 ↗</a>` : ''}`;
   }
 
+  function addMyboxHelp(container, viewer) {
+    const help = document.createElement('div');
+    help.className = 'video-help';
+    help.innerHTML = '<p>폴더만 열리면 영상 주소를 복사해 브라우저의 시크릿 창에서 열어 보세요.</p><button type="button" style="color:var(--text);white-space:nowrap;text-decoration:underline;cursor:pointer">영상 주소 복사</button>';
+    const copy = help.querySelector('button');
+    copy.setAttribute('aria-live', 'polite');
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(viewer);
+        copy.textContent = '주소 복사 완료';
+      } catch {
+        let field = help.querySelector('textarea');
+        if (!field) {
+          field = document.createElement('textarea');
+          field.readOnly = true;
+          field.setAttribute('aria-label', 'MYBOX 영상 주소');
+          field.value = viewer;
+          field.style.cssText = 'width:100%;min-height:6rem;overflow-wrap:anywhere';
+          help.append(field);
+        }
+        copy.textContent = '주소 직접 복사';
+        field.focus();
+        field.select();
+      }
+    });
+    container.querySelector('#video-container').after(help);
+  }
+
   function renderProject() {
     const id = document.body.dataset.projectId;
     const project = state.projects.find(item => item.id === id);
@@ -253,6 +281,7 @@
     const images = Array.isArray(project.images) ? project.images.filter(item => asset(item.src)) : [];
     const next = state.projects[(state.projects.indexOf(project) + 1) % state.projects.length];
     container.innerHTML = `<a class="breadcrumb" href="${url('gallery/')}"><span aria-hidden="true">←</span> 전체 작업</a><header class="project-heading"><p class="eyebrow">${esc(categoryLabels(project).join(' / '))}${project.year ? ' · ' + esc(project.year) : ''}</p><h1>${esc(project.title)}</h1><p>${esc(project.subtitle || '')}</p></header>${project.sample ? '<p class="project-sample-notice">샘플 프로젝트입니다. 아래 AI 생성 이미지는 실제 작업물이 아닙니다.</p>' : ''}<div id="video-container" class="video-container">${videoHtml}</div>${videoId ? `<div class="video-help"><p>재생이 제한되면 유튜브에서 확인해 주세요.</p><a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a></div>` : ''}<section class="project-info"><div class="project-overview"><p class="eyebrow">PROJECT OVERVIEW</p><h2>프로젝트 소개</h2><p class="project-summary">${esc(project.summary)}</p><p>${esc(project.overview)}</p></div><dl class="project-specs"><div><dt>담당 업무</dt><dd>${(project.roles || []).map(esc).join('<br>') || '—'}</dd></div><div><dt>사용 도구</dt><dd>${(project.tools || []).map(esc).join('<br>') || '—'}</dd></div><div><dt>제작 연도</dt><dd>${project.year ? esc(project.year) : '등록 전'}</dd></div></dl></section>${project.process?.length ? `<section class="process-section"><p class="eyebrow">BEHIND THE SCENES</p>${project.process.map(item => `<div class="process-row"><h2>${esc(item.title)}</h2><p>${esc(item.text)}</p></div>`).join('')}</section>` : ''}${images.length ? `<section class="project-stills" aria-label="작업 이미지">${images.map(item => `<figure><img src="${esc(asset(item.src))}" alt="${esc(item.alt || project.title)}" loading="lazy" decoding="async" width="1672" height="941">${item.caption ? `<figcaption>${esc(item.caption)}</figcaption>` : ''}</figure>`).join('')}</section>` : ''}<nav class="project-navigation" aria-label="작품 탐색"><a href="${url('gallery/')}">갤러리로 돌아가기</a>${next && next.id !== project.id ? `<a class="next-project" href="${projectUrl(next)}"><span>다음 작업</span>${esc(next.title)} <span aria-hidden="true">↗</span></a>` : ''}</nav>`;
+    if (viewer) addMyboxHelp(container, viewer);
     if (!hasInfo) container.querySelector('.project-info')?.remove();
     if (!project.youtubeUrl) container.querySelector('.video-placeholder-caption')?.remove();
     document.querySelector('#load-video')?.addEventListener('click', () => {
