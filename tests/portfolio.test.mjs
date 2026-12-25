@@ -60,3 +60,30 @@ test('invalid category parents, cycles, removed referenced categories, duplicate
 test('new child category and photo removal persist; deletion removes work',async()=>{const db=makeDb();const {data}=await readPortfolio(db);data.categories.push({id:'product-rendering',label:'제품 렌더링',parentId:'3d',order:8});data.projects[0].categories=['product-rendering'];data.projects[0].images=[];data.projects.pop();assert.equal(portfolioSchema.safeParse(data).success,true);await savePortfolio(db,data,0);const loaded=(await readPortfolio(db)).data;assert.equal(loaded.projects.length,2);assert.equal(loaded.projects[0].images.length,0);assert.equal(loaded.projects[0].categories[0],'product-rendering');db.sqlite.close();});
 test('YouTube parser allows expected sources and rejects lookalike hosts',()=>{const id='ABCDEFGHIJK';for(const url of [id,`https://youtu.be/${id}`,`https://www.youtube.com/watch?v=${id}`,`https://youtube.com/shorts/${id}`])assert.equal(youtubeId(url),id);for(const url of ['javascript:alert(1)',`https://youtube.com.evil.test/watch?v=${id}`,`https://evil.youtube.com/watch?v=${id}`])assert.equal(youtubeId(url),null);});
 test('image upload accepts supported magic bytes and rejects SVG or arbitrary text',()=>{assert.deepEqual(sniffImage(Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,0])),{mime:'image/png',ext:'png'});assert.equal(sniffImage(new TextEncoder().encode('<svg><script>bad()</script></svg>')),null);assert.equal(sniffImage(new TextEncoder().encode('plain malicious payload')),null);});
+
+test('MYBOX viewer stays private in drafts and can be replaced with YouTube',async()=>{
+  const db=makeDb();
+  try {
+    const {data}=await readPortfolio(db);
+    const p=data.projects[0];
+    const viewer='https://mybox.naver.com/share/list/viewer/abc123?shareKey=example&time=1';
+    for(const url of ['https://naver.me/example',viewer.replace('/viewer/abc123',''),viewer.replace('.com','.com.example.org'),viewer.replace('https:','http:'),viewer.split('?')[0]]){
+      p.youtubeUrl=url;
+      assert.equal(portfolioSchema.safeParse(data).success,false);
+    }
+    p.youtubeUrl=viewer;
+    p.published=false;
+    await savePortfolio(db,portfolioSchema.parse(data),0);
+    const saved=(await readPortfolio(db)).data;
+    assert.equal(saved.projects[0].youtubeUrl,viewer);
+    assert.ok(!JSON.stringify(publicPortfolio(saved)).includes(viewer));
+    saved.projects[0].published=true;
+    saved.projects[0].cover='assets/images/test.webp';
+    assert.ok(JSON.stringify(publicPortfolio(portfolioSchema.parse(saved))).includes(viewer));
+    saved.projects[0].youtubeUrl='https://youtu.be/ABCDEFGHIJK';
+    await savePortfolio(db,portfolioSchema.parse(saved),1);
+    const updated=(await readPortfolio(db)).data.projects[0];
+    assert.equal(updated.id,p.id);
+    assert.equal(youtubeId(updated.youtubeUrl),'ABCDEFGHIJK');
+  } finally {db.sqlite.close();}
+});
