@@ -18,7 +18,7 @@ export function validResource(value:unknown):value is string{
   return typeof value==='string'&&/^[A-Za-z0-9_+=/-]{1,512}$/.test(value);
 }
 
-export async function downloadSource(id:string,token:string,request:typeof fetch=fetch,range?:string){
+export async function downloadSource(id:string,token:string,request:typeof fetch=fetch,range?:string,playback=false){
   const meta=await request('https://open-api.mybox.naver.com/v1/drive/files/'+encodeURIComponent(id)+'/download',{
     headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(20000)
   });
@@ -36,6 +36,19 @@ export async function downloadSource(id:string,token:string,request:typeof fetch
     'Content-Disposition':'attachment; filename="source.mp4"','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
   const size=file.headers.get('content-length');
   if(size&&!file.headers.has('content-encoding'))headers.set('Content-Length',size);
+  if(playback){
+    const partial=file.status===206;
+    const bounds=file.headers.get('content-range')||'';
+    if((partial&&(!range||!/^bytes \d+-\d+\/(\d+|\*)$/.test(bounds)))||(!partial&&file.status!==200)){
+      await file.body.cancel();throw Error('range');
+    }
+    const mime=file.headers.get('content-type')?.split(';')[0].toLowerCase()||'';
+    headers.set('Content-Type',/^video\/(mp4|webm|ogg|quicktime|x-m4v)$/.test(mime)?mime:'video/mp4');
+    headers.delete('Content-Disposition');
+    headers.set('Accept-Ranges',partial||file.headers.get('accept-ranges')==='bytes'?'bytes':'none');
+    if(partial)headers.set('Content-Range',bounds);
+    return new Response(file.body,{headers,status:file.status});
+  }
   if(range){
     if(file.status!==206||!file.headers.has('content-range')){await file.body.cancel();throw Error('range');}
     headers.set('Content-Range',file.headers.get('content-range')!);

@@ -76,7 +76,7 @@ export default function MyboxPicker({catalog,pick,disabled}:{catalog:MyboxCatalo
       <div className="flex flex-wrap gap-2 items-center mb-3">{path.map((p,i)=><button type="button" className="flex gap-1 items-center text-sky-200 break-all hover:underline" key={p.id} onClick={()=>load(path.slice(0,i+1))}>{i>0&&<ChevronRight size={14}/>}{p.name}</button>)}
       <button type="button" className="ml-auto p-1" aria-label="폴더 새로고침" onClick={()=>load(path)}><RefreshCw size={16}/></button></div>
       <input type="search" className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" placeholder="불러온 폴더와 영상에서 검색" aria-label="폴더와 영상 검색" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <p className="my-3 text-xs leading-5 text-slate-400">영상을 선택하면 원본을 불러와 장면 6장을 추출합니다. ‘공유 연결’ 표시가 없는 영상은 재생 링크 없이 추가됩니다.</p>
+      <p className="my-3 text-xs leading-5 text-slate-400">영상을 선택하면 원본을 불러와 장면 6장을 추출합니다. 공개로 저장하면 공유 링크가 없어도 원본이 사이트에서 재생됩니다.</p>
       <div className="grid gap-2 overflow-y-auto max-h-96" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(135px,100%),1fr))'}}>
         {shown.map(item=>{
           const link=item.folder?'':previewLink(item.id,catalog);
@@ -86,7 +86,7 @@ export default function MyboxPicker({catalog,pick,disabled}:{catalog:MyboxCatalo
           }}>
             {item.folder?<Folder size={22} className="text-sky-300"/>:<Thumb id={item.id}/>}
             <span className="block break-all mt-1">{item.name}</span>
-            {!item.folder&&<span className="block mt-1 text-xs text-slate-400">{(item.size/1048576).toFixed(1)} MB · <span className={link?'text-emerald-300':''}>{link?'공유 연결':'링크 없음'}</span></span>}
+            {!item.folder&&<span className="block mt-1 text-xs text-slate-400">{(item.size/1048576).toFixed(1)} MB · <span className={link?'text-emerald-300':''}>{link?'공유 연결':'원본 연결'}</span></span>}
           </button>;
         })}
       </div>

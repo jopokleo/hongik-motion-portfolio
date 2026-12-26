@@ -13,6 +13,7 @@ export const projectSchema = z.object({
   categories:z.array(safeId).max(30).default([]),year:text(20).default(''),order:z.number().int().min(0).max(10000).default(0),
   featured:z.boolean().default(false),sample:z.boolean().default(false),published:z.boolean().default(false),
   cover:localImage.default(''),thumbnail:localImage.optional(),coverAlt:text(500).default(''),
+  myboxResource:z.string().regex(/^[A-Za-z0-9_+=\/-]{1,512}$/).optional(),
   youtubeUrl:z.string().max(videoAddressLimit,'영상 주소는 8,192자까지 저장할 수 있습니다.').refine(v => !v || !!youtubeId(v) || myboxVideo(v),'유튜브 링크 또는 MYBOX에서 영상을 연 뒤 복사한 주소를 입력해 주세요.').default(''),
   summary:text(2000).default(''),overview:text(22002).default(''),
   roles:z.array(text(200)).max(40).default([]),tools:z.array(text(100)).max(40).default([]),
@@ -51,8 +52,9 @@ export function youtubeId(value:string):string|null {
     const parts=u.pathname.split('/').filter(Boolean);return ['embed','shorts','live'].includes(parts[0])?valid(parts[1]):valid(u.searchParams.get('v'));
   }catch{return null;}
 }
-export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {...data,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order).map(p=>({
-    ...p,title:p.title||'제목 없는 작품',
+export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {...data,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order).map(({myboxResource,...p})=>({
+    ...p,myboxPlayback:!!(myboxVideo(p.youtubeUrl)||(!p.youtubeUrl&&myboxResource)),
+    youtubeUrl:myboxVideo(p.youtubeUrl)?'':p.youtubeUrl,title:p.title||'제목 없는 작품',
     cover:p.cover||p.images.find(i=>i.src)?.src||p.thumbnail||'/assets/work-cover.svg'
   }))};}
 export function imageRefs(data:Portfolio,onlyPublic=false){return new Set(data.projects.filter(p=>!onlyPublic||p.published).flatMap(p=>[p.cover,...(p.thumbnail?[p.thumbnail]:[]),...p.images.map(i=>i.src)]));}

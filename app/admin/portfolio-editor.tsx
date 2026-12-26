@@ -228,18 +228,20 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
         <div className="editor-section"><h3>기본 정보</h3><p className="field-hint">모두 선택 사항입니다. 빈 항목이 있어도 저장하거나 공개할 수 있습니다.</p><Field label="작품명 (선택)" id="work-title"><Input id="work-title" value={project.title} maxLength={120} placeholder="예: 마그네틱 타겟 키트 홍보영상" onChange={e=>updateProject(project.id,{title:e.target.value})}/></Field>
         <div className="field-columns"><Field label="영문 제목 / 부제" id="work-subtitle"><Input id="work-subtitle" value={project.subtitle} maxLength={150} onChange={e=>updateProject(project.id,{subtitle:e.target.value})}/></Field><Field label="제작 연도" id="work-year"><Input id="work-year" value={project.year} maxLength={20} placeholder="2026" onChange={e=>updateProject(project.id,{year:e.target.value})}/></Field></div>
         <Field label="카테고리 (선택)" hint="선택하지 않으면 전체 목록에만 표시됩니다."><div className="category-checks">{categories.map(c=><label key={c.id}><Checkbox checked={project.categories.includes(c.id)} onCheckedChange={checked=>updateProject(project.id,p=>({...p,categories:checked?[...p.categories,c.id]:p.categories.filter(id=>id!==c.id)}))}/>{c.parentId?`${categories.find(p=>p.id===c.parentId)?.label} / `:''}{c.label}</label>)}</div>{!categories.length&&<p className="field-hint">카테고리는 나중에 추가할 수 있습니다.</p>}</Field>
-        <Field label="영상 주소 · YouTube / MYBOX" id="work-youtube" hint={myboxVideo(project.youtubeUrl)?'MYBOX가 새 창에서 열립니다. 공유 폴더의 다른 파일도 노출될 수 있습니다. 유튜브 주소로 덮어쓰고 저장하면 페이지 내 재생으로 바뀝니다.':'유튜브 링크 또는 MYBOX 공유 영상 재생 화면의 주소를 붙여 넣으세요.'}><VideoAddress id="work-youtube" value={project.youtubeUrl} placeholder="YouTube 또는 MYBOX 영상 주소" onValue={input=>{
+        <Field label="영상 주소 · YouTube / MYBOX" id="work-youtube" hint={project.myboxResource||myboxVideo(project.youtubeUrl)?'공개하면 방문자가 이 사이트에서 원본 영상을 재생하고 저장할 수 있습니다. 유튜브 주소를 입력하면 재생 영상이 교체됩니다.':'유튜브 링크 또는 MYBOX 공유 영상 재생 화면의 주소를 붙여 넣으세요.'}><VideoAddress id="work-youtube" value={project.youtubeUrl} placeholder="YouTube 또는 MYBOX 영상 주소" onValue={input=>{
             const link=sharedVideo(input,catalog);
             if(isPersonal(input)&&!link){toast.error(missing);return;}
-            updateProject(project.id,{youtubeUrl:link||input});
+            updateProject(project.id,{youtubeUrl:link||input,...((link||input)!==project.youtubeUrl?{myboxResource:undefined}:{})});
             if(link){
               rememberOriginal(link,input);
               toast.success('방문자용 공유 영상으로 연결했습니다.');
             }
-          }}/>{myboxVideo(project.youtubeUrl)&&<>
+          }}/>
+          {project.myboxResource&&<div className="flex flex-wrap gap-2 items-center text-sm"><span>MYBOX 원본 연결됨</span><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>updateProject(project.id,{myboxResource:undefined,youtubeUrl:''})}>영상 연결 해제</Button></div>}
+          {myboxVideo(project.youtubeUrl)&&<>
             {originals[project.youtubeUrl]&&<a className="underline" href={originals[project.youtubeUrl]} target="_blank" rel="noopener noreferrer">내 MYBOX에서 원본 확인 ↗</a>}
-            <a className="underline" href={project.youtubeUrl} target="_blank" rel="noopener noreferrer">방문자용 공유 영상 확인 ↗</a>
-            <p className="field-hint">폴더가 열리면 위 링크를 우클릭해 InPrivate 또는 시크릿 창에서 확인하세요.</p>
+            <a className="underline" href={project.youtubeUrl} target="_blank" rel="noopener noreferrer">MYBOX 공유 주소 확인 ↗</a>
+            <p className="field-hint">저장 후 공개된 작품 상세 페이지에서 재생을 확인하세요.</p>
           </>}</Field></div>
         <div className="editor-section"><h3>대표 이미지</h3><label className="photo-choice"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)}/> 새 사진 WebP 최적화 · 긴 변 최대 1920px</label><p className="field-hint">해제하면 원본을 유지합니다. 대표 이미지와 작업 사진 모두에 적용됩니다.</p><div className="cover-editor">{project.cover?<img src={imageUrl(project.cover)} alt={project.coverAlt||'대표 이미지 미리보기'}/>:<div className="cover-empty"><ImagePlus/><p>비워 두면 첫 작업 사진이나 기본 표지가 표시됩니다.</p></div>}</div><div className="upload-actions"><label className="upload-button"><ImagePlus size={16}/>{project.cover?'이미지 교체':'이미지 업로드'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void upload(e.target.files,'cover',project.id);e.target.value='';}}/></label>{project.cover&&<Button variant="ghost" size="sm" onClick={()=>updateProject(project.id,{cover:'',thumbnail:undefined,coverAlt:''})}>대표 이미지 제거</Button>}</div><p className="field-hint">JPG, PNG, WebP · 한 장당 최대 8MB</p><Field label="대표 이미지 설명" id="cover-alt"><Input id="cover-alt" value={project.coverAlt} onChange={e=>updateProject(project.id,{coverAlt:e.target.value})} placeholder="이미지 내용을 짧게 설명해 주세요."/></Field></div>
         <WorkPhotos key={project.id+'-'+saved.revision} work={project} url={imageUrl}

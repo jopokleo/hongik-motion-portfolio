@@ -235,32 +235,36 @@
     document.querySelector('#contact-content').innerHTML = `${email ? `<a class="email-link" href="mailto:${esc(encodeURIComponent(email))}">${esc(email)} <span aria-hidden="true">↗</span></a>` : '<p class="contact-pending">이메일 주소 등록 전</p>'}${phoneLink(profile.phone)}${resume ? `<a class="text-link resume-link" href="${esc(resume)}" target="_blank" rel="noopener noreferrer">이력서 보기 ↗</a>` : ''}`;
   }
 
-  function addMyboxHelp(container, viewer) {
-    const help = document.createElement('div');
-    help.className = 'video-help';
-    help.innerHTML = '<p>폴더만 열리면 영상 주소를 복사해 브라우저의 시크릿 창에서 열어 보세요.</p><button type="button" style="color:var(--text);white-space:nowrap;text-decoration:underline;cursor:pointer">영상 주소 복사</button>';
-    const copy = help.querySelector('button');
-    copy.setAttribute('aria-live', 'polite');
-    copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(viewer);
-        copy.textContent = '주소 복사 완료';
-      } catch {
-        let field = help.querySelector('textarea');
-        if (!field) {
-          field = document.createElement('textarea');
-          field.readOnly = true;
-          field.setAttribute('aria-label', 'MYBOX 영상 주소');
-          field.value = viewer;
-          field.style.cssText = 'width:100%;min-height:6rem;overflow-wrap:anywhere';
-          help.append(field);
-        }
-        copy.textContent = '주소 직접 복사';
-        field.focus();
-        field.select();
-      }
-    });
-    container.querySelector('#video-container').after(help);
+  function playMybox(project) {
+    const host = document.querySelector('#video-container');
+    const video = document.createElement('video');
+    video.controls = true;
+    video.playsInline = true;
+    video.poster = asset(project.cover);
+    video.setAttribute('aria-label', project.title + ' 영상');
+    video.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain;background:#000';
+    const status = document.createElement('div');
+    status.setAttribute('role','status');
+    status.style.cssText = 'position:absolute;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#06091099;color:white;padding:16px;pointer-events:none';
+    status.textContent = '영상 불러오는 중…';
+    host.style.position = 'relative';
+    host.replaceChildren(video,status);
+    video.addEventListener('loadeddata',()=>status.remove(),{once:true});
+    video.addEventListener('error',()=>{
+      if(!video.isConnected)return;
+      status.textContent = '영상을 재생할 수 없습니다. 잠시 후 다시 시도해 주세요.';
+      status.style.pointerEvents = 'auto';
+      const retry=document.createElement('button');
+      retry.type='button';
+      retry.textContent='다시 재생';
+      retry.className='solid-link';
+      retry.onclick=()=>playMybox(project);
+      status.append(retry);
+      host.append(status);
+    },{once:true});
+    video.src = '/api/play?work='+encodeURIComponent(project.id);
+    video.play().catch(e=>{if(e.name==='NotAllowedError')status.remove();});
+    video.focus();
   }
 
   function renderProject() {
@@ -270,13 +274,8 @@
     if (!project) { container.innerHTML = `<div class="empty-state"><h1>작품을 찾을 수 없습니다.</h1><a class="text-link" href="${url('gallery/')}">갤러리로 돌아가기 ↗</a></div>`; return; }
     const videoId = youtubeId(project.youtubeUrl);
     const invalidVideo = project.youtubeUrl && !videoId;
-    let viewer = '';
-    try {
-      const u = new URL(project.youtubeUrl);
-      if (u.origin === 'https://mybox.naver.com' && !u.username && !u.password &&
-          /^\/share\/list\/viewer\/[\w=-]+\/?$/.test(u.pathname) && u.searchParams.get('shareKey')?.trim()) viewer = u.href;
-    } catch { /* Empty address or bare YouTube ID. */ }
-    const videoHtml = viewer ? `<a class="video-poster" style="display:block" href="${esc(viewer)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(project.title)} 네이버 MYBOX에서 보기 (새 창)"><img src="${esc(asset(project.cover))}" alt="${esc(project.coverAlt || project.title)}" width="1672" height="941"><span class="play-circle" aria-hidden="true">▶</span><span class="video-action-label">영상 보기 ↗<span>NAVER MYBOX</span></span></a>` : videoId ? `<button class="video-poster" type="button" id="load-video" aria-label="${esc(project.title)} 유튜브 영상 재생"><img src="${esc(asset(project.cover))}" alt="${esc(project.coverAlt || project.title)}" width="1672" height="941"><span class="play-circle" aria-hidden="true">▶</span><span class="video-action-label">영상 재생<span>YouTube</span></span></button>` : `<div class="video-placeholder"><img src="${esc(asset(project.cover))}" alt="${esc(project.coverAlt || project.title)}" width="1672" height="941"><div class="video-placeholder-caption"><span>${invalidVideo ? '영상 주소 확인 필요' : '영상 등록 전'}</span><p>${invalidVideo ? '영상 주소를 확인해 주세요.' : ''}</p></div></div>`;
+    const inline = project.myboxPlayback && !videoId;
+    const videoHtml = inline || videoId ? `<button class="video-poster" type="button" id="load-video" aria-label="${esc(project.title)} 영상 재생"><img src="${esc(asset(project.cover))}" alt="${esc(project.coverAlt || project.title)}" width="1672" height="941"><span class="play-circle" aria-hidden="true">▶</span><span class="video-action-label">영상 재생<span>${inline?'MYBOX':'YouTube'}</span></span></button>` : `<div class="video-placeholder"><img src="${esc(asset(project.cover))}" alt="${esc(project.coverAlt || project.title)}" width="1672" height="941"><div class="video-placeholder-caption"><span>${invalidVideo ? '영상 주소 확인 필요' : '영상 등록 전'}</span><p>${invalidVideo ? '영상 주소를 확인해 주세요.' : ''}</p></div></div>`;
     const intro = (project.summary || '').trim();
     const bodyText = project.overview || '';
     const description = bodyText.trim().replace(/\s+/g,' ').startsWith(intro.replace(/\s+/g,' ')) ? bodyText : [intro,bodyText].filter(Boolean).join('\n\n');
@@ -284,10 +283,11 @@
     const images = Array.isArray(project.images) ? project.images.filter(item => asset(item.src)) : [];
     const next = state.projects[(state.projects.indexOf(project) + 1) % state.projects.length];
     container.innerHTML = `<a class="breadcrumb" href="${url('gallery/')}"><span aria-hidden="true">←</span> 전체 작업</a><header class="project-heading"><p class="eyebrow">${esc(categoryLabels(project).join(' / '))}${project.year ? ' · ' + esc(project.year) : ''}</p><h1>${esc(project.title)}</h1><p>${esc(project.subtitle || '')}</p></header>${project.sample ? '<p class="project-sample-notice">샘플 프로젝트입니다. 아래 AI 생성 이미지는 실제 작업물이 아닙니다.</p>' : ''}<div id="video-container" class="video-container">${videoHtml}</div>${videoId ? `<div class="video-help"><p>재생이 제한되면 유튜브에서 확인해 주세요.</p><a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a></div>` : ''}<section class="project-info"><div class="project-overview"><p class="eyebrow">PROJECT OVERVIEW</p><h2>프로젝트 소개</h2><p style="white-space:pre-line">${esc(description)}</p></div><dl class="project-specs"><div><dt>담당 업무</dt><dd>${(project.roles || []).map(esc).join('<br>') || '—'}</dd></div><div><dt>사용 도구</dt><dd>${(project.tools || []).map(esc).join('<br>') || '—'}</dd></div><div><dt>제작 연도</dt><dd>${project.year ? esc(project.year) : '등록 전'}</dd></div></dl></section>${project.process?.length ? `<section class="process-section"><p class="eyebrow">BEHIND THE SCENES</p>${project.process.map(item => `<div class="process-row"><h2>${esc(item.title)}</h2><p>${esc(item.text)}</p></div>`).join('')}</section>` : ''}${images.length ? `<section class="project-stills" aria-label="작업 이미지">${images.map(item => `<figure><img src="${esc(asset(item.src))}" alt="${esc(item.alt || project.title)}" loading="lazy" decoding="async" width="1672" height="941">${item.caption ? `<figcaption>${esc(item.caption)}</figcaption>` : ''}</figure>`).join('')}</section>` : ''}<nav class="project-navigation" aria-label="작품 탐색"><a href="${url('gallery/')}">갤러리로 돌아가기</a>${next && next.id !== project.id ? `<a class="next-project" href="${projectUrl(next)}"><span>다음 작업</span>${esc(next.title)} <span aria-hidden="true">↗</span></a>` : ''}</nav>`;
-    if (viewer) addMyboxHelp(container, viewer);
+
     if (!hasInfo) container.querySelector('.project-info')?.remove();
     if (!project.youtubeUrl) container.querySelector('.video-placeholder-caption')?.remove();
     document.querySelector('#load-video')?.addEventListener('click', () => {
+      if (inline) return playMybox(project);
       const frame = document.createElement('iframe');
       frame.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0&playsinline=1`;
       frame.title = `${project.title} — YouTube 영상`;

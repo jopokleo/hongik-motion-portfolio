@@ -28,7 +28,7 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
  const yt=youtubeId(url);
  const [auto,setAuto]=useState(true);
  const [notice,setNotice]=useState('');
- const [picked,setPicked]=useState<{id:string;name:string}|null>(null);
+ const [picked,setPicked]=useState<{id:string;name:string;link:string}|null>(null);
  const canCapture=!!picked||!!file||!!(shared&&sourceConfigured);
  const issue=url.length>videoAddressLimit?'영상 주소는 8,192자까지 입력할 수 있습니다.':!url||shared||yt?'':isPersonal(url)?(catalog?'공유 목록에 없는 영상입니다. 공유 폴더에서 영상 재생 주소를 복사하세요.':'처음 한 번은 공유 폴더에서 영상 재생 주소를 넣고 링크 확인을 눌러 주세요.'):'유튜브 링크나 MYBOX 개별 영상 주소를 입력하세요. 폴더 주소는 사용할 수 없습니다.';
  const [optimize,setOptimize]=useState(false);
@@ -85,9 +85,9 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
  }
  function pick(id:string,name:string,link:string){
    if((file||url||title||frames.length||notes||picked)&&!window.confirm('현재 입력한 내용과 사진을 지우고 선택한 영상으로 바꿀까요?'))return false;
-   setPicked({id,name});setFile(null);replaceFrames([]);setCover(0);setTarget(0);
+   setPicked({id,name,link});setFile(null);replaceFrames([]);setCover(0);setTarget(0);
    setNotes('');setTitle(name.replace(/\.[^.]+$/,'').slice(0,120));setUrl(link);setAuto(true);
-   setNotice(link?'방문자용 공유 주소를 연결했습니다. 재생을 확인해 주세요.':'공유 목록에 없는 원본입니다. 사진과 제목만 등록하거나 방문자용 링크를 추가하세요.');
+   setNotice('MYBOX 원본을 연결했습니다.');
    void extract(id);
    return true;
  }
@@ -136,7 +136,7 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
      setBusy('대표 이미지 준비 중');setProgress(0);
      const selected=pictures[main]?main:0;
      const thumbnail=pictures.length?await uploadThumbnail(pictures[selected].blob):undefined;
-     onImport({id:'work-'+crypto.randomUUID(),title:title.trim(),subtitle:'',categories:categories.some(c=>c.id===category)?[category]:[],year:String(new Date().getFullYear()),order:0,...newWorkVisibility,cover:images[selected]?.src||'',thumbnail,coverAlt:images[selected]?.alt||'',youtubeUrl:shared||(yt?'https://www.youtube.com/watch?v='+yt:''),summary:'',overview:notes,roles:[],tools:[],process:[],images},url);
+     onImport({id:'work-'+crypto.randomUUID(),title:title.trim(),subtitle:'',categories:categories.some(c=>c.id===category)?[category]:[],year:String(new Date().getFullYear()),order:0,...newWorkVisibility,cover:images[selected]?.src||'',thumbnail,coverAlt:images[selected]?.alt||'',myboxResource:picked&&!yt&&url===picked.link?picked.id:undefined,youtubeUrl:shared||(yt?'https://www.youtube.com/watch?v='+yt:''),summary:'',overview:notes,roles:[],tools:[],process:[],images},url);
      try{sessionStorage.removeItem(storageKey);}catch{}
    }catch(e){
      setRetry(true);
@@ -147,7 +147,7 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
  return <section className="video-studio"><div className="studio-heading"><div><p className="admin-eyebrow">VIDEO TO PORTFOLIO</p><h2>영상 한 편, 여섯 개의 순간.</h2><p>링크에 원본 영상 또는 저장된 스크린샷을 더해 작품을 정리하세요.</p></div><span className="studio-count"><strong>{String(frames.length).padStart(2,'0')}</strong> / 06 FRAMES</span></div>
  <div className="studio-layout"><div className="admin-panel studio-input"><div className="studio-step"><span>01</span><h3>영상 가져오기</h3></div>
  {sourceConfigured?<MyboxPicker pick={pick} catalog={catalog} disabled={disabled}/>:<Button type="button" className="mb-4" variant="outline" onClick={openSettings} disabled={disabled}>MYBOX 연결 설정</Button>}
- {picked&&<div className="mb-4 text-sm break-all text-sky-200"><p>{picked.name}</p><p role="status">{busy||error||(frames.length?frames.length+'장 준비 완료 · 대표 이미지를 확인하세요.':'장면을 다시 추출할 수 있습니다.')}</p>{busy&&controller.current&&<Button variant="ghost" onClick={()=>controller.current?.abort()}>추출 취소</Button>}</div>}
+ {picked&&<div className="mb-4 text-sm break-all text-sky-200"><p>{picked.name}</p>{!yt&&url===picked.link&&<p className="my-2 text-amber-200">공개로 저장하면 방문자가 MYBOX 원본 영상을 재생하고 저장할 수 있습니다. 사진만 올리려면 작품 관리에서 영상 연결을 해제하세요.</p>}<p role="status">{busy||error||(frames.length?frames.length+'장 준비 완료 · 대표 이미지를 확인하세요.':'장면을 다시 추출할 수 있습니다.')}</p>{busy&&controller.current&&<Button variant="ghost" onClick={()=>controller.current?.abort()}>추출 취소</Button>}</div>}
  <Label htmlFor="import-url">영상 링크 · YouTube / 네이버 MYBOX</Label>
  <Textarea id="import-url" value={url} disabled={disabled} rows={4} wrap="soft" inputMode="url" spellCheck={false}
    style={{display:'block',minHeight:'7rem',maxHeight:'45vh',width:'100%',resize:'vertical',wordBreak:'break-all',overflowWrap:'anywhere',marginTop:8}}
@@ -159,9 +159,9 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
  {issue&&<p role="alert" className="studio-note">{issue}</p>}
  {notice&&<p role="status" className="studio-note">{notice}</p>}
  {shared&&<div className="grid gap-2 mb-4 text-sm">
-   <a className="underline" href={shared} target="_blank" rel="noopener noreferrer">방문자용 공유 영상 확인 ↗</a>
+   <a className="underline" href={shared} target="_blank" rel="noopener noreferrer">MYBOX 공유 주소 확인 ↗</a>
    {isPersonal(url)&&<a className="underline" href={url} target="_blank" rel="noopener noreferrer">내 MYBOX에서 원본 확인 ↗</a>}
-   <p className="studio-note">MYBOX는 새 창에서 재생됩니다. 공유 폴더의 다른 파일도 보일 수 있습니다.</p>
+   <p className="studio-note">기존 공유 목록과 일치하는 영상은 사이트에서 재생됩니다.</p>
    <div><Button type="button" size="sm" variant="outline" disabled={disabled} onClick={openSettings}>{sourceConfigured?'MYBOX 연결 관리':'MYBOX 연결 설정'}</Button></div>
  </div>}
  <label className={`studio-drop ${disabled?'is-disabled':''}`} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(disabled)return;const f=e.dataTransfer.files[0];if(f&&!disabled){setPicked(null);if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}><Upload/><strong>{file?(picked?.name||file.name):'MP4 파일을 놓거나 선택하세요'}</strong><span>원본은 기기에서 처리하고, 선택한 사진만 저장합니다.</span><input aria-label="원본 MP4 선택" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={disabled} onChange={e=>{const f=e.target.files?.[0];if(f&&!disabled){setPicked(null);if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}/></label>

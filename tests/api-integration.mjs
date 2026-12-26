@@ -150,6 +150,33 @@ try {
   assert.equal(videoPreview.status,206);assert.equal(await videoPreview.text(),'abc');
   const movie=await get('/api/admin/mybox/video',{method:'POST',headers:write,body:JSON.stringify({resource:'abc'})});
   assert.equal(await movie.text(),'video');
+  if(!folder){
+    const seed=(await (await get('/api/admin/content',{headers:owner})).json()).data;
+    const demo={...seed,projects:[
+      {id:'clip',published:true,myboxResource:'abc'},
+      {id:'hidden',published:false,myboxResource:'abc'},
+      {id:'switched',published:true,myboxResource:'abc',youtubeUrl:'https://youtu.be/cuBBdURkeQU'},
+      {id:'legacy',published:true,youtubeUrl:'https://mybox.naver.com/share/list/viewer/test?shareKey=private-demo'}
+    ]};
+    await db.prepare('INSERT INTO portfolio_documents VALUES (?,?,?,?)').bind('main',JSON.stringify(demo),1,new Date().toISOString()).run();
+    const visible=await (await get('/api/portfolio')).json();
+    assert.equal(visible.projects.find(p=>p.id==='clip').myboxPlayback,true);
+    assert.equal(visible.projects.find(p=>p.id==='legacy').myboxPlayback,true);
+    assert(!JSON.stringify(visible).includes('myboxResource')&&!JSON.stringify(visible).includes('private-demo'));
+    const play=(work,headers={})=>get('/api/play?work='+work,{headers});
+    for(const work of ['hidden','missing','switched','abc'])assert.equal((await play(work)).status,404);
+    assert.equal((await play('clip',{'sec-fetch-site':'cross-site'})).status,404);
+    assert.equal((await play('clip',{range:'bytes=0-1,4-5'})).status,416);
+    const whole=await play('clip');
+    assert.equal(whole.status,200);assert.equal(whole.headers.get('content-type'),'video/mp4');
+    assert.equal(whole.headers.get('content-disposition'),null);
+    assert.equal(await whole.text(),'video');
+    const fragment=await play('clip',{range:'bytes=0-2'});
+    assert.equal(fragment.status,206);assert.equal(fragment.headers.get('content-range'),'bytes 0-2/5');
+    assert.equal(await fragment.text(),'abc');
+    await db.prepare("DELETE FROM portfolio_documents WHERE id='main'").run();
+    assert.equal((await play('clip')).status,404);
+  }
   const stored=()=>db.prepare('SELECT sealed FROM mybox_connection WHERE id=1').first('sealed');
   const ciphertext=await stored();assert.ok(ciphertext&&!ciphertext.includes(mockToken));
   assert.equal((await manage('check')).status,200);
