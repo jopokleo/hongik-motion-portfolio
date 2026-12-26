@@ -256,7 +256,8 @@ try {
   assert.equal(publish.status,200);
   const reloaded=await (await get('/api/admin/content',{headers:owner})).json();
   assert.equal(reloaded.data.projects.find(p=>p.id==='long-address').youtubeUrl,longViewer);
-  assert.equal((await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='long-address').youtubeUrl,longViewer);
+  const publicLong=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='long-address');
+  assert.equal(publicLong.youtubeUrl,'');assert.equal(publicLong.myboxPlayback,true);
   const emptyWork=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='empty-work-test');
   assert.equal(emptyWork.title,'제목 없는 작품');
   assert.equal(emptyWork.cover,'/assets/work-cover.svg');

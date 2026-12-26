@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == 'f65e86f194b794858b92982e5802aacaa5ff4d8d')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == 'd940a088bf8748e76a682414da62cd80b2a58f19')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
