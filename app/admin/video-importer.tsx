@@ -10,6 +10,7 @@ import {Label} from '@/components/ui/label';
 import {Progress} from '@/components/ui/progress';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
 import {extractFrames,capture,timeLabel,type Frame} from '@/lib/video-frames';
+import MyboxPicker from './mybox-picker';
 import {readOriginal} from './mybox-frames';
 import {sharedVideo,isPersonal,type MyboxCatalog} from '@/lib/mybox';
 import {youtubeId,myboxVideo,cleanVideoAddress,videoAddressLimit,type Category,type Project} from '@/lib/domain';
@@ -26,7 +27,8 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
  const yt=youtubeId(url);
  const [auto,setAuto]=useState(true);
  const [notice,setNotice]=useState('');
- const canCapture=!!file||!!(shared&&sourceConfigured);
+ const [picked,setPicked]=useState<{id:string;name:string}|null>(null);
+ const canCapture=!!picked||!!file||!!(shared&&sourceConfigured);
  const issue=url.length>videoAddressLimit?'영상 주소는 8,192자까지 입력할 수 있습니다.':!url||shared||yt?'':isPersonal(url)?(catalog?'공유 목록에 없는 영상입니다. 공유 폴더에서 영상 재생 주소를 복사하세요.':'처음 한 번은 공유 폴더에서 영상 재생 주소를 넣고 링크 확인을 눌러 주세요.'):'유튜브 링크나 MYBOX 개별 영상 주소를 입력하세요. 폴더 주소는 사용할 수 없습니다.';
  const [optimize,setOptimize]=useState(false);
  const [retry,setRetry]=useState(false);
@@ -80,12 +82,22 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
      }
    }catch(e){setError((e as Error).message);}finally{setBusy('');}
  }
- async function extract(){
-   if(!canCapture)return;
+ function pick(id:string,name:string,link:string){
+   if((file||url||title||frames.length||notes||summary||picked)&&!window.confirm('현재 입력한 내용과 사진을 지우고 선택한 영상으로 바꿀까요?'))return false;
+   setPicked({id,name});setFile(null);replaceFrames([]);setCover(0);setTarget(0);
+   setNotes('');setSummary('');setTitle(name.replace(/\.[^.]+$/,'').slice(0,120));setUrl(link);setAuto(true);
+   setNotice(link?'방문자용 공유 주소를 연결했습니다. 재생을 확인해 주세요.':'공유 목록에 없는 원본입니다. 사진과 제목만 등록하거나 방문자용 링크를 추가하세요.');
+   void extract(id);
+   return true;
+ }
+ async function extract(selectedId=''){
+   if(!selectedId&&!canCapture)return;
    setBusy('대표 장면 찾는 중');setProgress(0);setError('');
    const c=new AbortController();controller.current=c;
    try{
-     const original=file||await readOriginal(shared,c.signal,setBusy);
+     const original=(!selectedId&&file)||await readOriginal(selectedId?'':shared,c.signal,setBusy,selectedId||picked?.id);
+     c.signal.throwIfAborted();
+     if((selectedId||picked)&&mounted.current)setFile(original);
      setBusy('대표 장면 찾는 중');
      const result=await extractFrames(original,setProgress,c.signal);
      c.signal.throwIfAborted();
@@ -132,7 +144,10 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
  }
  const disabled=!!busy;
  return <section className="video-studio"><div className="studio-heading"><div><p className="admin-eyebrow">VIDEO TO PORTFOLIO</p><h2>영상 한 편, 여섯 개의 순간.</h2><p>링크에 원본 영상 또는 저장된 스크린샷을 더해 작품을 정리하세요.</p></div><span className="studio-count"><strong>{String(frames.length).padStart(2,'0')}</strong> / 06 FRAMES</span></div>
- <div className="studio-layout"><div className="admin-panel studio-input"><div className="studio-step"><span>01</span><h3>영상 가져오기</h3></div><Label htmlFor="import-url">영상 링크 · YouTube / 네이버 MYBOX</Label>
+ <div className="studio-layout"><div className="admin-panel studio-input"><div className="studio-step"><span>01</span><h3>영상 가져오기</h3></div>
+ {sourceConfigured?<MyboxPicker pick={pick} catalog={catalog} disabled={disabled}/>:<Button type="button" className="mb-4" variant="outline" onClick={openSettings} disabled={disabled}>MYBOX 연결 설정</Button>}
+ {picked&&<div className="mb-4 text-sm break-all text-sky-200"><p>{picked.name}</p><p role="status">{busy||error||(frames.length?frames.length+'장 준비 완료 · 대표 이미지를 확인하세요.':'장면을 다시 추출할 수 있습니다.')}</p>{busy&&controller.current&&<Button variant="ghost" onClick={()=>controller.current?.abort()}>추출 취소</Button>}</div>}
+ <Label htmlFor="import-url">영상 링크 · YouTube / 네이버 MYBOX</Label>
  <Textarea id="import-url" value={url} disabled={disabled} rows={4} wrap="soft" inputMode="url" spellCheck={false}
    style={{display:'block',minHeight:'7rem',maxHeight:'45vh',width:'100%',resize:'vertical',wordBreak:'break-all',overflowWrap:'anywhere',marginTop:8}}
    placeholder="유튜브 또는 MYBOX 영상 주소를 붙여 넣으세요" onChange={e=>{setUrl(cleanVideoAddress(e.target.value));setNotice('');setError('');}}/>
@@ -148,10 +163,10 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
    <p className="studio-note">MYBOX는 새 창에서 재생됩니다. 공유 폴더의 다른 파일도 보일 수 있습니다.</p>
    <div><Button type="button" size="sm" variant="outline" disabled={disabled} onClick={openSettings}>{sourceConfigured?'MYBOX 연결 관리':'MYBOX 연결 설정'}</Button></div>
  </div>}
- <label className={`studio-drop ${disabled?'is-disabled':''}`} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(disabled)return;const f=e.dataTransfer.files[0];if(f){if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}><Upload/><strong>{file?file.name:'MP4 파일을 놓거나 선택하세요'}</strong><span>원본은 기기에서 처리하고, 선택한 사진만 저장합니다.</span><input aria-label="원본 MP4 선택" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={disabled} onChange={e=>{const f=e.target.files?.[0];if(f){if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}/></label>
+ <label className={`studio-drop ${disabled?'is-disabled':''}`} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(disabled)return;const f=e.dataTransfer.files[0];if(f&&!disabled){setPicked(null);if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}><Upload/><strong>{file?(picked?.name||file.name):'MP4 파일을 놓거나 선택하세요'}</strong><span>원본은 기기에서 처리하고, 선택한 사진만 저장합니다.</span><input aria-label="원본 MP4 선택" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={disabled} onChange={e=>{const f=e.target.files?.[0];if(f&&!disabled){setPicked(null);if(file&&file!==f){replaceFrames(frames.filter(x=>x.time===null));setCover(0);}setFile(f);setError('');}}}/></label>
  <p className="studio-note">링크만으로도 등록할 수 있습니다. 장면을 추출하려면 MP4를 선택하거나 MYBOX 원본 불러오기를 설정하세요.</p>
  {source?<video ref={video} src={source} controls playsInline preload="metadata" className="studio-video"/>:<div className="studio-no-video"><Film/><span>원본 영상 미리보기</span></div>}
- <Button className="studio-extract" disabled={disabled||!canCapture} onClick={extract}><ScanLine size={18}/>{frames.length?'기존 사진을 6장으로 다시 추출':'대표 장면 6장 추출'}</Button><p className="studio-note">영상은 기기에서 처리합니다. 캡처는 최대 1920×1080 WebP로 저장합니다. 비슷한 장면이 남으면 직접 교체할 수 있습니다.</p>
+ <Button className="studio-extract" disabled={disabled||!canCapture} onClick={()=>void extract()}><ScanLine size={18}/>{frames.length?'기존 사진을 6장으로 다시 추출':'대표 장면 6장 추출'}</Button><p className="studio-note">영상은 기기에서 처리합니다. 캡처는 최대 1920×1080 WebP로 저장합니다. 비슷한 장면이 남으면 직접 교체할 수 있습니다.</p>
  </div><div className="studio-results"><div className="admin-panel"><div className="studio-step"><span>02</span><h3>하이라이트 선택</h3></div><p className="studio-note">사진은 선택 사항입니다. 최대 6장까지 등록할 수 있습니다.</p><fieldset disabled={disabled}><label className="photo-choice"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)}/> 직접 선택할 사진도 WebP 최적화 (긴 변 최대 1920px)</label><label className="upload-button"><Upload size={16}/>기기에서 스크린샷 선택<input aria-label="기기에서 스크린샷 선택" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={disabled||frames.length>=6} onChange={e=>{void chooseImages(e.target.files);e.target.value='';}}/></label><p className="studio-note">JPG · PNG · WebP / 한 장당 8MB 이하. 자동 추출 사진과 함께 사용할 수 있습니다.{frames.length>=6?' 6장이 선택되어 있습니다. 아래에서 사진을 교체하거나 삭제하세요.':''}</p></fieldset><div className="studio-frames">{Array.from({length:6},(_,i)=>frames[i]?<button type="button" disabled={disabled} className={`studio-frame ${cover===i?'is-cover':''}`} key={i} onClick={()=>{setCover(i);setTarget(i);}} aria-label={`장면 ${i+1} 대표 이미지로 선택`} aria-pressed={cover===i}><img src={frames[i].url} alt={`추출 장면 ${i+1}`}/><span>{frames[i].time===null?'직접 선택':timeLabel(frames[i].time!)}</span>{cover===i&&<b><Check size={13}/>대표</b>}</button>:<div className="studio-frame empty" key={i}><span>{String(i+1).padStart(2,'0')}</span><Film size={22}/></div>)}</div>
  {frames.length>0&&<div className="studio-replace"><Select value={String(target)} onValueChange={v=>setTarget(Number(v))} disabled={disabled}><SelectTrigger aria-label="교체할 장면"><SelectValue/></SelectTrigger><SelectContent>{frames.map((_,i)=><SelectItem key={i} value={String(i)}>장면 {i+1}</SelectItem>)}</SelectContent></Select><Button variant="outline" disabled={disabled||!source} onClick={replace}>미리보기의 현재 장면으로 교체</Button><label className="upload-button"><Upload size={15}/>기기 이미지로 교체<input aria-label="선택한 장면을 기기 이미지로 교체" type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={e=>{void chooseImages(e.target.files,true);e.target.value='';}}/></label><Button variant="ghost" disabled={disabled} onClick={removeImage}>선택한 장면 삭제</Button></div>}</div>
  <div className="admin-panel"><div className="studio-step"><span>03</span><h3>영상 소개 정리</h3></div><div className="admin-field"><Label htmlFor="import-title">영상 제목</Label><Input id="import-title" maxLength={120} disabled={disabled} value={title} onChange={e=>setTitle(e.target.value)} placeholder="영상 제목을 입력하세요"/></div><div className="admin-field"><Label>카테고리</Label><Select value={category||'_none'} onValueChange={v=>setCategory(v==='_none'?'':v||'')} disabled={disabled}><SelectTrigger aria-label="영상 카테고리"><SelectValue placeholder="카테고리 선택"/></SelectTrigger><SelectContent><SelectItem value="_none">선택 안 함</SelectItem>{categories.map(c=><SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent></Select></div><div className="admin-field"><Label htmlFor="import-notes">영상 설명 · 작업 내용</Label><Textarea id="import-notes" value={notes} maxLength={20000} disabled={disabled} onChange={e=>setNotes(e.target.value)} placeholder="어떤 영상인지, 담당한 작업과 특징을 적어 주세요." rows={3}/></div><Button variant="outline" className="studio-summary-button" disabled={disabled||!notes.trim()} onClick={()=>setSummary(notes.trim().split(/\n+/).map(s=>s.trim()).filter(Boolean).join(' ').slice(0,300))}>입력한 설명을 짧은 소개로 정리</Button><p className="studio-note">입력 내용을 최대 300자로 정리합니다. 영상 내용의 AI 분석 기능은 아직 연결되지 않았습니다.</p><div className="admin-field"><Label htmlFor="import-summary">짧은 소개</Label><Textarea id="import-summary" rows={3} maxLength={2000} disabled={disabled} value={summary} onChange={e=>setSummary(e.target.value)} placeholder="갤러리에 표시할 소개를 작성하세요."/></div></div>

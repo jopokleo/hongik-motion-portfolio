@@ -17,6 +17,20 @@ const mf = new Miniflare({
   bindings:{PORTFOLIO_ORIGIN:origin,OWNER_GITHUB_ID:'123',GITHUB_CLIENT_ID:'demo',GITHUB_CLIENT_SECRET:'integration-test-only-secret-of-sufficient-length'},
   outboundService:async req=>{
     const url=new URL(req.url);
+    if(url.hostname==='open-api.mybox.naver.com'&&url.pathname.endsWith('/resources')){
+      assert.equal(req.headers.get('Authorization'),'Bearer '+mockToken);
+      if(url.pathname==='/v1/drive/resources')return Response.json({resources:[{name:'작품',resourceId:'dir=',type:'folder'},{name:'비공개',resourceId:'skip',type:'folder',isHidden:true},{name:'메모',type:'file',resourceId:'doc'}],responseMetaData:{nextCursor:'more'}});
+      assert.equal(url.pathname,'/v1/drive/folders/dir%3D/resources');
+      return Response.json({resources:[{name:'제품.mp4',resourceId:'abc',type:'file',category:'video',size:300}]});
+    }
+    if(url.pathname==='/v1/drive/files/abc/download'){
+      assert.equal(req.headers.get('Authorization'),'Bearer '+mockToken);
+      return Response.json({downloadUrl:'https://storage.naver.com/video'});
+    }
+    if(url.hostname==='storage.naver.com'){
+      assert.ok(!req.headers.has('Authorization'));
+      return req.headers.has('range')?new Response('abc',{status:206,headers:{'content-range':'bytes 0-2/5','content-type':'video/mp4'}}):new Response('video',{headers:{'content-type':'video/mp4'}});
+    }
     if(url.href==='https://open-api.mybox.naver.com/v1/drive/storage'){
       storageRequests++;
       assert.equal(req.method,'GET');
@@ -123,6 +137,19 @@ try {
   const info=await verified.json();
   assert.equal(info.configured,true);assert.equal(info.expires,'2099-01-01');
   assert.ok(!JSON.stringify(info).includes(mockToken));
+  const browse='/api/admin/mybox/browse';
+  const listFolder=(folder,headers=write)=>get(browse,{method:'POST',headers,body:JSON.stringify({folder})});
+  assert.equal((await listFolder('',{origin,'X-Portfolio-Editor':'1'})).status,401);
+  assert.equal((await listFolder('../bad')).status,400);
+  const rootList=await (await listFolder('')).json();
+  assert.equal(rootList.next,'more');assert.deepEqual(rootList.items.map(i=>i.name),['작품']);
+  const movieList=await (await listFolder('dir=')).json();
+  assert.equal(movieList.items[0].name,'제품.mp4');
+  assert.equal((await get(browse+'?id=abc',{headers:owner})).status,403);
+  const videoPreview=await get(browse+'?id=abc',{headers:{...owner,'sec-fetch-site':'same-origin','sec-fetch-dest':'video',range:'bytes=0-2'}});
+  assert.equal(videoPreview.status,206);assert.equal(await videoPreview.text(),'abc');
+  const movie=await get('/api/admin/mybox/video',{method:'POST',headers:write,body:JSON.stringify({resource:'abc'})});
+  assert.equal(await movie.text(),'video');
   const stored=()=>db.prepare('SELECT sealed FROM mybox_connection WHERE id=1').first('sealed');
   const ciphertext=await stored();assert.ok(ciphertext&&!ciphertext.includes(mockToken));
   assert.equal((await manage('check')).status,200);

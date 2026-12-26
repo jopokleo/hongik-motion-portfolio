@@ -14,7 +14,11 @@ export function sourceId(viewer:string,catalog:MyboxCatalog){
   }catch{return null;}
 }
 
-export async function downloadSource(id:string,token:string,request:typeof fetch=fetch){
+export function validResource(value:unknown):value is string{
+  return typeof value==='string'&&/^[A-Za-z0-9_+=/-]{1,512}$/.test(value);
+}
+
+export async function downloadSource(id:string,token:string,request:typeof fetch=fetch,range?:string){
   const meta=await request('https://open-api.mybox.naver.com/v1/drive/files/'+encodeURIComponent(id)+'/download',{
     headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(20000)
   });
@@ -24,7 +28,7 @@ export async function downloadSource(id:string,token:string,request:typeof fetch
   if(target.protocol!=='https:'||target.port||target.username||target.password||
      !/\.(naver\.com|naver\.net|navercloud\.com|pstatic\.net)$/.test(target.hostname))throw Error('storage');
   // One-use storage links must never receive the personal access token.
-  const file=await request(target.href,{redirect:'manual'});
+  const file=await request(target.href,{redirect:'manual',headers:range?{Range:range}:undefined});
   if(!file.ok||!file.body||!/^((video\/[^;]+)|(application\/octet-stream))($|;)/i.test(file.headers.get('content-type')||'application/octet-stream')){
     await file.body?.cancel();throw Error('storage');
   }
@@ -32,5 +36,12 @@ export async function downloadSource(id:string,token:string,request:typeof fetch
     'Content-Disposition':'attachment; filename="source.mp4"','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
   const size=file.headers.get('content-length');
   if(size&&!file.headers.has('content-encoding'))headers.set('Content-Length',size);
-  return new Response(file.body,{headers});
+  if(range){
+    if(file.status!==206||!file.headers.has('content-range')){await file.body.cancel();throw Error('range');}
+    headers.set('Content-Range',file.headers.get('content-range')!);
+    headers.set('Accept-Ranges','bytes');
+    headers.set('Content-Type',file.headers.get('content-type')?.startsWith('video/')?file.headers.get('content-type')!:'video/mp4');
+    headers.delete('Content-Disposition');
+  }
+  return new Response(file.body,{headers,status:range?206:200});
 }

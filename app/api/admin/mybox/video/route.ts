@@ -2,7 +2,7 @@ import {storedToken} from '@/lib/mybox-connection';
 import {adminIdentity,boundedBody,checkWriteRequest,errorResponse,json} from '@/lib/server';
 import {unlockCatalog} from '@/lib/mybox-server';
 import {myboxVideo} from '@/lib/domain';
-import {sourceId,downloadSource} from '@/lib/mybox-video';
+import {sourceId,downloadSource,validResource} from '@/lib/mybox-video';
 export const dynamic='force-dynamic';
 export async function POST(req:Request){
   let body:Uint8Array;
@@ -10,17 +10,19 @@ export async function POST(req:Request){
     checkWriteRequest(req);await adminIdentity();
     body=await boundedBody(req,48*1024);
   }catch(e){return errorResponse(e);}
-  let viewer:string,token:string;
+  let viewer:string,token:string,resource='';
   try{
     const data=JSON.parse(new TextDecoder().decode(body));
     viewer=data.viewer;
 
-    if(typeof viewer!=='string'||!myboxVideo(viewer))throw Error();
+    if(validResource(data.resource))resource=data.resource;
+    else if(typeof viewer!=='string'||!myboxVideo(viewer))throw Error();
   }catch{return json({error:'MYBOX 공유 영상 주소를 확인하세요.'},400);}
   try{token=await storedToken();}catch{return json({error:'MYBOX 연결 설정에서 토큰을 다시 등록하세요.'},409);}
   if(!token||token.length>4096||/\s/.test(token))return json({error:'MYBOX 연결 설정을 완료하거나 원본 MP4를 선택하세요.'},400);
   let id:string|null=null;
-  try{
+  if(resource)id=resource;
+  else try{
     const catalog=await unlockCatalog(new URL(viewer).searchParams.get('shareKey')!);
     id=sourceId(viewer,catalog);
   }catch{ /* Do not expose the supplied address or token. */ }
