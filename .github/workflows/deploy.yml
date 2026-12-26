@@ -1,9 +1,6 @@
 name: Deploy portfolio
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['app/admin/**','lib/**','app/api/admin/mybox/**','tests/**']
 permissions:
   contents: read
 concurrency:
@@ -11,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == '1f88e684464cbc2f1fc8ae5ce0fc1c1a54fd1c00')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
