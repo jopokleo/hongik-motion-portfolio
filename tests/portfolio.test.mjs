@@ -79,7 +79,9 @@ test('MYBOX viewer stays private in drafts and can be replaced with YouTube',asy
     assert.ok(!JSON.stringify(publicPortfolio(saved)).includes(viewer));
     saved.projects[0].published=true;
     saved.projects[0].cover='assets/images/test.webp';
-    assert.ok(JSON.stringify(publicPortfolio(portfolioSchema.parse(saved))).includes(viewer));
+    const visible=publicPortfolio(portfolioSchema.parse(saved));
+    assert.ok(!JSON.stringify(visible).includes(viewer));
+    assert.equal(visible.projects.find(item=>item.id===p.id).myboxPlayback,true);
     saved.projects[0].youtubeUrl='https://youtu.be/ABCDEFGHIJK';
     await savePortfolio(db,portfolioSchema.parse(saved),1);
     const updated=(await readPortfolio(db)).data.projects[0];
