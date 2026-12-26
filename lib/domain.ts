@@ -14,7 +14,7 @@ export const projectSchema = z.object({
   featured:z.boolean().default(false),sample:z.boolean().default(false),published:z.boolean().default(false),
   cover:localImage.default(''),thumbnail:localImage.optional(),coverAlt:text(500).default(''),
   youtubeUrl:z.string().max(videoAddressLimit,'영상 주소는 8,192자까지 저장할 수 있습니다.').refine(v => !v || !!youtubeId(v) || myboxVideo(v),'유튜브 링크 또는 MYBOX에서 영상을 연 뒤 복사한 주소를 입력해 주세요.').default(''),
-  summary:text(2000).default(''),overview:text(20000).default(''),
+  summary:text(2000).default(''),overview:text(22002).default(''),
   roles:z.array(text(200)).max(40).default([]),tools:z.array(text(100)).max(40).default([]),
   process:z.array(z.object({title:text(200),text:text(10000)})).max(30).default([]),
   images:z.array(z.object({src:localImage,alt:text(500),caption:text(1000)})).max(40).default([]),
@@ -71,4 +71,14 @@ export function myboxVideo(value:string):boolean {
       /^\/share\/list\/viewer\/[\w=-]+\/?$/.test(u.pathname) &&
       !!u.searchParams.get('shareKey')?.trim();
   } catch { return false; }
+}
+
+export const newWorkVisibility={published:true,featured:false,sample:false};
+export function workDescription({summary='',overview=''}:{summary?:string;overview?:string}){
+  const intro=summary.trim();
+  if(!intro)return overview;
+  if(!overview.trim())return summary;
+  const normalize=(s:string)=>s.trim().replace(/\s+/g,' ');
+  if(normalize(overview).startsWith(normalize(intro)))return overview;
+  return intro+'\n\n'+overview;
 }

@@ -187,3 +187,13 @@ test('MYBOX extraction restricts the file and only sends credentials to the API'
   assert.equal(count,2);assert.equal((await result.arrayBuffer()).byteLength,3);
   await assert.rejects(downloadSource(id,'test',async()=>Response.json({downloadUrl:'https://naver.com.invalid/video'})),/storage/);
 });
+
+import {workDescription,newWorkVisibility} from '../lib/domain.ts';
+test('new works are public by default and descriptions preserve both legacy fields',()=>{
+  assert.deepEqual(newWorkVisibility,{published:true,featured:false,sample:false});
+  assert.equal(workDescription({summary:'한 줄',overview:'상세 내용'}),'한 줄\n\n상세 내용');
+  assert.equal(workDescription({summary:'한 줄',overview:'한\n줄 소개'}),'한\n줄 소개');
+  assert.equal(workDescription({summary:'소개'}),'소개');
+  assert.equal(workDescription({overview:'설명\n'}),'설명\n');
+  assert.equal(workDescription({summary:'a'.repeat(2000),overview:'b'.repeat(20000)}).length,22002);
+});

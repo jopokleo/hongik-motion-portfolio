@@ -3,11 +3,12 @@ import {useState} from 'react';
 import {Copy,Plus,Undo2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
+import {workDescription} from '@/lib/domain';
 import type {Project} from '@/lib/domain';
 
-type ReuseField='summary'|'overview'|'roles'|'tools';
-const labels:Record<ReuseField,string>={summary:'짧은 소개',overview:'상세 설명',roles:'담당 업무',tools:'사용 도구'};
-const textOf=(p:Project,field:ReuseField)=>{const value=p[field];return Array.isArray(value)?value.filter(v=>v.trim()).join('\n'):value;};
+type ReuseField='overview'|'roles'|'tools';
+const labels:Record<ReuseField,string>={overview:'작품 소개',roles:'담당 업무',tools:'사용 도구'};
+const textOf=(p:Project,field:ReuseField)=>{if(field==='overview')return workDescription(p);const value=p[field];return Array.isArray(value)?value.filter(v=>v.trim()).join('\n'):value;};
 const lines=(s:string)=>s.split('\n').map(v=>v.trim()).filter(Boolean);
 export default function PreviousContent({projects,currentId,field,value,onChange,disabled}:{projects:Project[];currentId:string;field:ReuseField;value:string;onChange:(value:string)=>void;disabled:boolean}){
  const [selected,setSelected]=useState(''),[undo,setUndo]=useState<{before:string;after:string}|null>(null),[notice,setNotice]=useState('');
@@ -15,7 +16,7 @@ export default function PreviousContent({projects,currentId,field,value,onChange
  const source=options.find(p=>p.id===selected);const content=source?textOf(source,field):'';const list=field==='roles'||field==='tools';
  const currentLines=lines(value);const suggestions=list?[...new Set(options.flatMap(p=>lines(textOf(p,field))))]:[];
  function apply(next:string){
-  const parts=lines(next);const max=field==='summary'?2000:20000;
+  const parts=lines(next);const max=22002;
   if(list&&(parts.length>40||parts.some(v=>v.length>(field==='roles'?200:100)))){setNotice('최대 40개까지 추가할 수 있습니다. 항목 길이도 확인해 주세요.');return;}
   if(!list&&next.length>max){setNotice(`이 항목은 최대 ${max.toLocaleString()}자까지 입력할 수 있습니다.`);return;}
   setUndo({before:value,after:next});onChange(next);setNotice('불러왔습니다. 문구를 수정한 뒤 변경 내용을 저장해 주세요.');

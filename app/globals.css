@@ -263,3 +263,13 @@ fieldset:disabled .upload-button {opacity:.5;cursor:not-allowed;}
 .reuse-content{border:1px solid #334564;border-radius:6px;padding:12px;background:linear-gradient(115deg,#14213999,#201e3499);margin-top:2px;min-width:0}.reuse-picker{display:flex;align-items:center;gap:9px;color:#b8cbf3}.reuse-picker>[data-slot=select-trigger]{width:100%;min-width:0;font-size:14px;text-align:left}.reuse-preview{margin-top:12px;border-top:1px solid #34415b;padding-top:12px}.reuse-source{font-size:13px;color:#abbfe6;margin:0 0 7px}.reuse-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7;max-height:170px;overflow:auto;color:#e1e9fa;padding:10px 12px;background:#080e1b;border-radius:4px}.reuse-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.reuse-suggestions{margin-top:12px}.reuse-suggestions>p,.reuse-empty{font-size:13px;color:#a5b6d2;margin:2px 0 8px}.reuse-suggestions>div{display:flex;flex-wrap:wrap;gap:7px;max-height:155px;overflow:auto}.reuse-suggestions button{font-size:14px;line-height:1.5;padding:6px 10px;border:1px solid #4a5c81;background:#182640;border-radius:5px;color:#ceddff;cursor:pointer;text-align:left;max-width:100%;overflow-wrap:anywhere}.reuse-suggestions button:hover:not(:disabled){background:#2d3b60;border-color:#9cadde}.reuse-suggestions button:disabled{opacity:.45;cursor:default}.reuse-suggestions button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}.reuse-feedback p{font-size:13px;color:#bbceec;margin-top:10px}.reuse-feedback:empty{display:none}.reuse-feedback button{margin-top:6px}
 .admin-shell .photo-choice { display:flex; align-items:center; gap:10px; margin:14px 0 10px; font-size:14px; line-height:1.55; color:#d7e4ff; cursor:pointer }
 .admin-shell .photo-choice input { width:17px; height:17px; accent-color:#95b4ff; flex-shrink:0 }
+
+.work-visibility {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:20px;container-type:inline-size}
+.work-visibility .toggle-row {display:flex;flex-direction:column-reverse;justify-content:flex-end;align-items:flex-start;gap:10px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--card);word-break:keep-all}
+.work-visibility .toggle-row:has([aria-checked="true"]) {border-color:#739eef;background:rgba(98,151,247,.12)}
+.work-visibility .toggle-row:focus-within {outline:2px solid #94beff}
+@container (max-width:480px){
+ .work-visibility .toggle-row {padding:10px 4px;align-items:center;text-align:center}
+ .work-visibility .toggle-row strong {font-size:12px}
+ .work-visibility .toggle-row small {display:none}
+}
