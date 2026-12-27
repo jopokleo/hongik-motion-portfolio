@@ -239,12 +239,13 @@ try {
   snapshot.data.profile.bio='local restore QA';
   const saved=await get('/api/admin/content',{method:'PUT',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify(snapshot)});
   assert.equal(saved.status,200);
+  const draft=await saved.json();
   assert.equal((await (await get('/api/portfolio')).json()).profile.bio,'local restore QA');
   // A previously cached thumbnail must become inaccessible immediately.
   const mini=await get('/api/admin/upload',{method:'POST',headers:{...write,'Content-Type':'image/jpeg'},body:jpeg.slice(0,100)});
   assert.equal(mini.status,201);
   const preview=(await mini.json()).src;
-  const draft=await saved.json();
+
   const first=draft.data.projects[0];
   first.published=true;
   first.thumbnail=preview;
@@ -252,8 +253,13 @@ try {
   draft.data.projects.push({id:'empty-work-test',published:true});
   const longViewer='https://mybox.naver.com/share/list/viewer/item?shareKey=example&resourceKey='+'a'.repeat(7200)+'&orderKey=desc';
   draft.data.projects.push({id:'long-address',youtubeUrl:longViewer,published:true});
+  draft.data.projects.push({id:'batch-private',published:false,title:'demo',myboxResource:'abc',autoImport:{source:'abc',filename:'demo.mp4',folder:'QA'}});
   const publish=await putDraft(draft);
   assert.equal(publish.status,200);
+  const updated=await publish.json();
+  assert.equal(updated.data.projects.find(p=>p.id==='batch-private').autoImport.filename,'demo.mp4');
+  assert.equal((await get('/api/play?work=batch-private')).status,404);
+  assert.ok(!(await (await get('/api/portfolio')).text()).includes('batch-private'));
   const reloaded=await (await get('/api/admin/content',{headers:owner})).json();
   assert.equal(reloaded.data.projects.find(p=>p.id==='long-address').youtubeUrl,longViewer);
   const publicLong=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='long-address');
@@ -274,7 +280,7 @@ try {
   const adminImage=await get('/api/admin'+preview,{headers:owner});
   assert.match(adminImage.headers.get('cache-control'),/no-store/);
   assert.equal(adminImage.headers.get('etag'),null);
-  const updated=await publish.json();
+
   updated.data.projects[0].published=false;
   assert.equal((await putDraft(updated)).status,200);
   assert.equal((await get(preview,conditional)).status,404);
