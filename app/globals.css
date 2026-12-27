@@ -273,3 +273,14 @@ fieldset:disabled .upload-button {opacity:.5;cursor:not-allowed;}
  .work-visibility .toggle-row strong {font-size:12px}
  .work-visibility .toggle-row small {display:none}
 }
+
+.batch-dialog {margin:auto;color:#eef4ff;background:#111c30;border:1px solid #384960;border-radius:18px;width:min(94vw,530px);max-height:90dvh;overflow:auto;padding:22px}
+.batch-dialog::backdrop {background:#020611bf}
+.batch-dialog input {width:17px;height:17px;flex:none;accent-color:#649cff}
+.work-origins {display:flex;gap:4px;padding:10px}
+.work-origins button {flex:1;white-space:nowrap;font-size:12px;border-radius:8px;padding:8px 2px;color:#bfccdf;cursor:pointer}
+.work-origins button[aria-pressed=true] {background:#284476;color:white}
+.origin-tag {font-weight:600;display:inline-block;background:#354359;color:#e2e8f0;padding:2px 6px;border-radius:5px;font-size:11px}
+.origin-tag.auto {background:#123f3e;color:#8cead6}
+.batch-info {font-size:13px;padding:14px;line-height:1.7;overflow-wrap:anywhere;background:#112535;color:#c1d8eb;border-radius:10px}
+.work-list-item>span {min-width:0;overflow-wrap:anywhere}

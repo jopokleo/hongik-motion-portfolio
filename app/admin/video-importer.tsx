@@ -15,13 +15,15 @@ import MyboxPicker from './mybox-picker';
 import {readOriginal} from './mybox-frames';
 import {sharedVideo,isPersonal,type MyboxCatalog} from '@/lib/mybox';
 import {youtubeId,myboxVideo,cleanVideoAddress,videoAddressLimit,type Category,type Project} from '@/lib/domain';
+import type {BatchProps} from '@/lib/mybox-batch';
 type Props={
+  batch:BatchProps;
   remember:(src:string,file:Blob)=>void;storageKey:string;categories:Category[];
   onImport:(p:Project,original:string)=>void;onBusy:(v:boolean)=>void;
   catalog:MyboxCatalog|null;entry:{title:string;url:string}|null;onConnect:(url:string)=>Promise<void>;
   sourceConfigured:boolean;openSettings:()=>void;
 };
-export default function VideoImporter({categories,onImport,onBusy,remember,storageKey,catalog,entry,onConnect,sourceConfigured,openSettings}:Props){
+export default function VideoImporter({batch,categories,onImport,onBusy,remember,storageKey,catalog,entry,onConnect,sourceConfigured,openSettings}:Props){
  const [url,setUrl]=useState(''),[title,setTitle]=useState(''),[notes,setNotes]=useState(''),[category,setCategory]=useState('');
  const [file,setFile]=useState<File|null>(null),[source,setSource]=useState(''),[frames,setFrames]=useState<Frame[]>([]),[cover,setCover]=useState(0),[target,setTarget]=useState(0),[busy,setBusy]=useState(''),[progress,setProgress]=useState(0),[error,setError]=useState('');
  const shared=sharedVideo(url,catalog)||(myboxVideo(url)?url:'');
@@ -146,7 +148,7 @@ export default function VideoImporter({categories,onImport,onBusy,remember,stora
  const disabled=!!busy;
  return <section className="video-studio"><div className="studio-heading"><div><p className="admin-eyebrow">VIDEO TO PORTFOLIO</p><h2>영상 한 편, 여섯 개의 순간.</h2><p>링크에 원본 영상 또는 저장된 스크린샷을 더해 작품을 정리하세요.</p></div><span className="studio-count"><strong>{String(frames.length).padStart(2,'0')}</strong> / 06 FRAMES</span></div>
  <div className="studio-layout"><div className="admin-panel studio-input"><div className="studio-step"><span>01</span><h3>영상 가져오기</h3></div>
- {sourceConfigured?<MyboxPicker pick={pick} catalog={catalog} disabled={disabled}/>:<Button type="button" className="mb-4" variant="outline" onClick={openSettings} disabled={disabled}>MYBOX 연결 설정</Button>}
+ {sourceConfigured?<MyboxPicker batch={{...batch,blocked:batch.blocked||!!file||frames.length>0||!!picked}} pick={pick} catalog={catalog} disabled={disabled}/>:<Button type="button" className="mb-4" variant="outline" onClick={openSettings} disabled={disabled}>MYBOX 연결 설정</Button>}
  {picked&&<div className="mb-4 text-sm break-all text-sky-200"><p>{picked.name}</p>{!yt&&url===picked.link&&<p className="my-2 text-amber-200">공개로 저장하면 방문자가 MYBOX 원본 영상을 재생하고 저장할 수 있습니다. 사진만 올리려면 작품 관리에서 영상 연결을 해제하세요.</p>}<p role="status">{busy||error||(frames.length?frames.length+'장 준비 완료 · 대표 이미지를 확인하세요.':'장면을 다시 추출할 수 있습니다.')}</p>{busy&&controller.current&&<Button variant="ghost" onClick={()=>controller.current?.abort()}>추출 취소</Button>}</div>}
  <Label htmlFor="import-url">영상 링크 · YouTube / 네이버 MYBOX</Label>
  <Textarea id="import-url" value={url} disabled={disabled} rows={4} wrap="soft" inputMode="url" spellCheck={false}

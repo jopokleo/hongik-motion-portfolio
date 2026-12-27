@@ -22,6 +22,9 @@ import {toast} from 'sonner';
 import {cleanVideoAddress,videoAddressLimit,myboxVideo,portfolioSchema,type Portfolio,type Project,type Profile} from '@/lib/domain';
 
 import MigrationBackup from './migration-backup';
+import {makeDrafts,type Candidate} from '@/lib/mybox-batch';
+import {readOriginal} from './mybox-frames';
+import {extractFrames,timeLabel,type Frame} from '@/lib/video-frames';
 import VideoImporter from './video-importer';
 import {workDescription,newWorkVisibility} from '@/lib/domain';
 import PreviousContent from './previous-content';
@@ -96,7 +99,49 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
       else sessionStorage.removeItem(draftKey);
     }catch{}
   },[ready,draft,dirty,selected,tab,draftKey,saved.revision]);
-  const project=draft.projects.find(p=>p.id===selected);
+  const [origin,setOrigin]=useState<'all'|'auto'|'manual'>('all');
+  const automatic=draft.projects.filter(p=>p.autoImport).length;
+  const visibleWorks=draft.projects.filter(p=>origin==='all'||!!p.autoImport===(origin==='auto')).sort((a,b)=>a.order-b.order);
+  const project=visibleWorks.find(p=>p.id===selected)||visibleWorks[0];
+  async function addFolder(items:Candidate[]){
+    if(dirty||busy||pending||conflict)throw Error('먼저 현재 변경 사항을 저장해 주세요.');
+    const added=makeDrafts(draft.projects,items);
+    if(!added.length)throw Error('모두 등록된 영상입니다.');
+    setSaving(true);
+    try{
+      const res=await fetch('/api/admin/content',{method:'PUT',headers:{'Content-Type':'application/json','X-Portfolio-Editor':'1'},
+        body:JSON.stringify({revision:saved.revision,data:{...draft,projects:[...draft.projects,...added]}})});
+      if(res.status===409){setConflict(true);throw Error('다른 창에서 수정했습니다. 최신 내용을 불러온 뒤 다시 시도하세요.');}
+      const next=await responseData<Snapshot>(res);
+      setSaved(next);setDraft(next.data);setOrigin('auto');setSelected(added[0].id);setTab('works');
+      toast.success(added.length+'개를 비공개 초안으로 저장했습니다.');
+    }finally{setSaving(false);}
+  }
+  const captureTask=useRef<AbortController|null>(null);
+  useEffect(()=>()=>captureTask.current?.abort(),[]);
+  async function fillImages(work:Project){
+    if(!work.myboxResource||busy||pending)return;
+    const c=new AbortController();captureTask.current=c;
+    setUploading(true);setError('');let frames:Frame[]=[];
+    try{
+      const file=await readOriginal('',c.signal,setProgress,work.myboxResource);
+      frames=await extractFrames(file,v=>setProgress('장면 추출 '+v+'%'),c.signal);
+      if(!frames.length)throw Error('추출된 장면이 없습니다.');
+      const best=frames.reduce((n,x,i)=>(x.score||0)>(frames[n].score||0)?i:n,0);
+      const images:Project['images']=[];
+      for(const [i,frame] of frames.entries()){
+        c.signal.throwIfAborted();
+        const src=await sendPhoto(frame.blob,'frame-'+(i+1)+'.webp',percent=>setProgress('장면 '+(i+1)+' / '+frames.length+' · '+percent));
+        images.push({src,alt:work.title+' — 장면 '+(i+1),caption:timeLabel(frame.time||0)});
+      }
+      const thumbnail=work.cover?work.thumbnail:await uploadThumbnail(frames[best].blob);
+      c.signal.throwIfAborted();
+      images.forEach((img,i)=>remember(img.src,frames[i].blob));
+      updateProject(work.id,{images,...(!work.cover?{cover:images[best].src,coverAlt:images[best].alt,thumbnail}:{})});
+      toast.success('장면을 추출했습니다. 확인 후 저장해 주세요.');
+    }catch(e){setError(c.signal.aborted?'추출을 취소했습니다.':(e as Error).message);}
+    finally{captureTask.current=null;setUploading(false);setProgress('');}
+  }
   useEffect(()=>{const fn=(event:BeforeUnloadEvent)=>{if(dirty||uploading){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',fn);return()=>window.removeEventListener('beforeunload',fn);},[dirty,uploading]);
   function updateProject(id:string,update:Partial<Project>|((p:Project)=>Project)){setDraft(prev=>({...prev,projects:prev.projects.map(p=>p.id===id?(typeof update==='function'?update(p):{...p,...update}):p)}));}
   function updateProfile(update:Partial<Profile>){setDraft(prev=>({...prev,profile:{...prev.profile,...update}}));}
@@ -143,7 +188,7 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     }
 
   }
-  function addProject(link='',name=''){const id=`work-${crypto.randomUUID()}`;const value:Project={id,title:name,subtitle:'',categories:[],year:'',order:Math.min(10000,Math.max(0,...draft.projects.map(p=>p.order))+1),...newWorkVisibility,cover:'',coverAlt:'',youtubeUrl:link,summary:'',overview:'',roles:[],tools:[],process:[],images:[]};setDraft(prev=>({...prev,projects:[...prev.projects,value]}));setSelected(id);setTab('works');return value;}
+  function addProject(link='',name=''){setOrigin('all');const id=`work-${crypto.randomUUID()}`;const value:Project={id,title:name,subtitle:'',categories:[],year:'',order:Math.min(10000,Math.max(0,...draft.projects.map(p=>p.order))+1),...newWorkVisibility,cover:'',coverAlt:'',youtubeUrl:link,summary:'',overview:'',roles:[],tools:[],process:[],images:[]};setDraft(prev=>({...prev,projects:[...prev.projects,value]}));setSelected(id);setTab('works');return value;}
   const [showConnection,setShowConnection]=useState(false);
   const [connected,setConnected]=useState(sourceConfigured);
   async function replaceImage(index:number,file:File){
@@ -159,6 +204,7 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     finally{setUploading(false);setProgress('');}
   }
   function imported(p:Project,original:string){
+    setOrigin('all');
     if(isPersonal(original))rememberOriginal(p.youtubeUrl,original);
     if(myboxVideo(p.youtubeUrl))void connectList(p.youtubeUrl);
     setEntry(null);
@@ -218,12 +264,18 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     {error&&<div className="admin-error" role="alert"><p>{error}</p>{conflict&&<Button variant="outline" disabled={busy} onClick={()=>setConfirm({title:'최신 내용으로 다시 불러올까요?',body:'현재 저장하지 않은 입력은 사라집니다. 필요한 내용을 먼저 복사해 두세요.',action:()=>void reload()})}>최신 내용 불러오기</Button>}</div>}
     <Tabs value={tab} onValueChange={v=>{if(!busy){setTab(v);}}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger></TabsList>
       <TabsContent value="import">
-        <VideoImporter storageKey={draftKey+':video'} remember={remember} categories={categories}
+        <VideoImporter batch={{projects:draft.projects,blocked:busy||dirty||!!pending||conflict||!ready,submit:addFolder}} storageKey={draftKey+':video'} remember={remember} categories={categories}
           catalog={catalog} entry={entry} onConnect={connectList} sourceConfigured={connected} openSettings={()=>setShowConnection(true)}
           onBusy={setUploading} onImport={imported}/>
       </TabsContent>
-      <TabsContent value="works"><div className="works-layout"><section className="admin-worklist" aria-label="작품 목록"><div className="list-heading"><h2>작품 목록</h2><Button size="sm" onClick={()=>addProject()} disabled={busy}><Plus size={16}/>작품 추가</Button></div><div className="work-list-items">{[...draft.projects].sort((a,b)=>a.order-b.order).map(p=><button type="button" key={p.id} disabled={busy} className={`work-list-item ${selected===p.id?'selected':''}`} onClick={()=>{setSelected(p.id);}}><div className="work-thumb">{p.cover?<img loading="lazy" decoding="async" src={listPreview(p)} onError={e=>{const original=imageUrl(p.cover);if(e.currentTarget.getAttribute('src')!==original)e.currentTarget.src=original;}} alt=""/>:<ImagePlus size={22}/>}</div><span><strong>{p.title||'새 작품'}</strong><small>{p.published?'공개':'숨김'}{p.featured?' · 메인 노출':''}{p.sample?' · 샘플':''}</small></span></button>)}{!draft.projects.length&&<div className="admin-empty"><ImagePlus/><p>첫 작품을 추가해 보세요.</p></div>}</div></section>
+      <TabsContent value="works"><div className="works-layout"><section className="admin-worklist" aria-label="작품 목록"><div className="list-heading"><h2>작품 목록</h2><Button size="sm" onClick={()=>addProject()} disabled={busy}><Plus size={16}/>작품 추가</Button></div><div className="work-origins" role="group" aria-label="등록 방식 필터">{(['all','auto','manual'] as const).map(key=><button key={key} type="button" disabled={busy} aria-pressed={origin===key} onClick={()=>setOrigin(key)}>{key==='all'?'전체 '+draft.projects.length:key==='auto'?'자동 '+automatic:'수동 '+(draft.projects.length-automatic)}</button>)}</div>
+      <div className="work-list-items">{!visibleWorks.length&&!!draft.projects.length&&<p className="p-3 text-sm">해당 방식으로 등록된 작품이 없습니다.</p>}{visibleWorks.map(p=><button type="button" key={p.id} disabled={busy} className={`work-list-item ${project?.id===p.id?'selected':''}`} onClick={()=>{setSelected(p.id);}}><div className="work-thumb">{p.cover?<img loading="lazy" decoding="async" src={listPreview(p)} onError={e=>{const original=imageUrl(p.cover);if(e.currentTarget.getAttribute('src')!==original)e.currentTarget.src=original;}} alt=""/>:<ImagePlus size={22}/>}</div><span><strong>{p.title||'새 작품'}</strong><small><b className={p.autoImport?'origin-tag auto':'origin-tag'}>{p.autoImport?'자동':'수동'}</b> {p.published?'공개':'비공개'}{p.featured?' · 메인 노출':''}{p.sample?' · 샘플':''}</small></span></button>)}{!draft.projects.length&&<div className="admin-empty"><ImagePlus/><p>첫 작품을 추가해 보세요.</p></div>}</div></section>
       <section className="project-editor">{project?<><div className="editor-title"><div><p className="admin-eyebrow">PROJECT EDITOR</p><h2>{project.title||'새 작품'}</h2></div>{project.published&&saved.data.projects.some(p=>p.id===project.id&&p.published)&&<a href={`/work/${project.id}/`} target="_blank" rel="noreferrer">저장된 작품 보기 <ArrowUpRight size={16}/></a>}</div>
+        {project.autoImport&&<div className="batch-info"><b className="origin-tag auto">자동</b> {project.autoImport.folder} / {project.autoImport.filename}
+          {!project.published&&<p>비공개 초안입니다. 아래 ‘갤러리에 공개’를 켜고 저장하면 방문자가 볼 수 있습니다.</p>}
+          {project.myboxResource&&!project.images.length&&<Button className="mt-2" type="button" size="sm" disabled={busy||!!pending} onClick={()=>fillImages(project)}>MYBOX 장면 6장 추출</Button>}
+          {captureTask.current&&<Button type="button" variant="ghost" onClick={()=>captureTask.current?.abort()}>추출 취소</Button>}
+        </div>}
         <fieldset disabled={busy} className="editor-fieldset">
         <div className="editor-section"><h3>기본 정보</h3><p className="field-hint">모두 선택 사항입니다. 빈 항목이 있어도 저장하거나 공개할 수 있습니다.</p><Field label="작품명 (선택)" id="work-title"><Input id="work-title" value={project.title} maxLength={120} placeholder="예: 마그네틱 타겟 키트 홍보영상" onChange={e=>updateProject(project.id,{title:e.target.value})}/></Field>
         <div className="field-columns"><Field label="영문 제목 / 부제" id="work-subtitle"><Input id="work-subtitle" value={project.subtitle} maxLength={150} onChange={e=>updateProject(project.id,{subtitle:e.target.value})}/></Field><Field label="제작 연도" id="work-year"><Input id="work-year" value={project.year} maxLength={20} placeholder="2026" onChange={e=>updateProject(project.id,{year:e.target.value})}/></Field></div>

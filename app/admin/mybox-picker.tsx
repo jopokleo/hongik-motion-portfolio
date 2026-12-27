@@ -1,5 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import BatchImport from './batch-import';
+import type {BatchProps} from '@/lib/mybox-batch';
 import {Folder,Film,RefreshCw,ChevronRight,FolderOpen} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import type {MyboxCatalog} from '@/lib/mybox';
@@ -49,7 +51,7 @@ function Thumb({id}:{id:string}){
     <canvas width={320} height={180} ref={ref} className="relative w-full"/>
   </span>;
 }
-export default function MyboxPicker({catalog,pick,disabled}:{catalog:MyboxCatalog|null;pick:(id:string,name:string,url:string)=>boolean;disabled:boolean}){
+export default function MyboxPicker({catalog,pick,disabled,batch}:{batch:BatchProps;catalog:MyboxCatalog|null;pick:(id:string,name:string,url:string)=>boolean;disabled:boolean}){
   const [path,setPath]=useState<Place[]>([{name:'내 파일',id:''}]);
   const [open,setOpen]=useState(false),[loading,setLoading]=useState(false);
   const [items,setItems]=useState<Item[]>([]),[next,setNext]=useState(''),[error,setError]=useState(''),[query,setQuery]=useState('');
@@ -71,10 +73,11 @@ export default function MyboxPicker({catalog,pick,disabled}:{catalog:MyboxCatalo
   }
   const shown=items.filter(item=>item.name.toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="mb-5">
-    <Button type="button" disabled={disabled} aria-expanded={open} onClick={()=>open?setOpen(false):items.length?setOpen(true):void load(path)}><FolderOpen size={17}/>{open?'탐색기 닫기':'MYBOX에서 영상 선택'}</Button>
+    <Button type="button" disabled={disabled} aria-expanded={open} onClick={()=>open?setOpen(false):items.length?setOpen(true):void load(path)}><FolderOpen size={17}/>{open?'탐색기 닫기':'MYBOX 영상 선택 · 일괄 등록'}</Button>
     {open&&<div className="mt-3 rounded-xl border border-slate-700 p-3 text-sm">
       <div className="flex flex-wrap gap-2 items-center mb-3">{path.map((p,i)=><button type="button" className="flex gap-1 items-center text-sky-200 break-all hover:underline" key={p.id} onClick={()=>load(path.slice(0,i+1))}>{i>0&&<ChevronRight size={14}/>}{p.name}</button>)}
       <button type="button" className="ml-auto p-1" aria-label="폴더 새로고침" onClick={()=>load(path)}><RefreshCw size={16}/></button></div>
+      <BatchImport key={path[path.length-1].id} {...batch} folder={path[path.length-1]} blocked={batch.blocked||disabled||loading}/>
       <input type="search" className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" placeholder="불러온 폴더와 영상에서 검색" aria-label="폴더와 영상 검색" value={query} onChange={e=>setQuery(e.target.value)}/>
       <p className="my-3 text-xs leading-5 text-slate-400">영상을 선택하면 원본을 불러와 장면 6장을 추출합니다. 공개로 저장하면 공유 링크가 없어도 원본이 사이트에서 재생됩니다.</p>
       <div className="grid gap-2 overflow-y-auto max-h-96" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(135px,100%),1fr))'}}>

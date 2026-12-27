@@ -199,3 +199,28 @@ test('new works are public by default and descriptions preserve both legacy fiel
   assert.equal(workDescription({overview:'설명\n'}),'설명\n');
   assert.equal(workDescription({summary:'a'.repeat(2000),overview:'b'.repeat(20000)}).length,22002);
 });
+
+import {makeDrafts,newVideos} from '../lib/mybox-batch.ts';
+test('folder import saves private filename drafts, keeps provenance and skips edited, shared and manual duplicates',async()=>{
+  const db=makeDb();
+  try{
+    const {data}=await readPortfolio(db);
+    const pick=(id,name='광고.v2.MP4')=>({id,name,folderName:'작업폴더'});
+    const shared=btoa('kim|1111111111111111111|F|1234');
+    const mine=btoa('kim|1111111111111111111|F|0');
+    const manual={...data.projects[0],youtubeUrl:'https://mybox.naver.com/share/list/viewer/'+shared+'?shareKey=demo'};
+    const batch=makeDrafts([manual],[pick(mine),pick('abc'),pick('abc'),pick('def')]);
+    assert.equal(batch.length,2);assert.equal(batch[0].title,'광고.v2');
+    assert.ok(batch.every(p=>!p.published&&!p.featured&&!p.sample));
+    assert.equal(newVideos(batch,[pick('abc')]).length,0);
+    data.projects=[manual,...batch];
+    assert.equal(publicPortfolio(data).projects.some(p=>p.id===batch[0].id),false);
+    batch[0].title='수정됨';batch[0].published=true;batch[0].myboxResource=undefined;
+    await savePortfolio(db,portfolioSchema.parse(data),0);
+    const result=(await readPortfolio(db)).data;
+    assert.equal(result.projects[1].autoImport.filename,'광고.v2.MP4');
+    assert.equal(newVideos(result.projects,[pick('abc','renamed.mp4')]).length,0);
+    assert.ok(!JSON.stringify(publicPortfolio(result)).includes('작업폴더'));
+    assert.throws(()=>makeDrafts(Array(500).fill(manual),[pick('next')]),/500/);
+  }finally{db.sqlite.close();}
+});
