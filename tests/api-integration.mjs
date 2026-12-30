@@ -250,7 +250,8 @@ try {
   first.published=true;
   first.thumbnail=preview;
   const putDraft=content=>get('/api/admin/content',{method:'PUT',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify(content)});
-  draft.data.projects.push({id:'empty-work-test',published:true});
+  draft.data.adminGroups=[{id:'internal',name:'internal-only-folder',parentId:null},{id:'sub',name:'subfolder',parentId:'internal'}];
+  draft.data.projects.push({id:'empty-work-test',published:true,adminGroupId:'sub'});
   const longViewer='https://mybox.naver.com/share/list/viewer/item?shareKey=example&resourceKey='+'a'.repeat(7200)+'&orderKey=desc';
   draft.data.projects.push({id:'long-address',youtubeUrl:longViewer,published:true});
   draft.data.projects.push({id:'batch-private',published:false,title:'demo',myboxResource:'abc',autoImport:{source:'abc',filename:'demo.mp4',folder:'QA',analysis:{genre:'제품 홍보',references:[],shots:[{time:1.2,detail:'private-shot'}],note:'qa-note'}}});
@@ -268,6 +269,10 @@ try {
   const publicLong=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='long-address');
   assert.equal(publicLong.youtubeUrl,'');assert.equal(publicLong.myboxPlayback,true);
   const emptyWork=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='empty-work-test');
+  assert.deepEqual(reloaded.data.adminGroups,draft.data.adminGroups);
+  assert.equal(reloaded.data.projects.find(p=>p.id==='empty-work-test').adminGroupId,'sub');
+  assert.ok(!('adminGroupId' in emptyWork));
+  assert.doesNotMatch(await (await get('/api/portfolio')).text(),/adminGroups|internal-only-folder|adminGroupId/);
   assert.equal(emptyWork.title,'제목 없는 작품');
   assert.equal(emptyWork.cover,'/assets/work-cover.svg');
   assert.ok((await (await get('/work/empty-work-test')).text()).includes('제목 없는 작품'));

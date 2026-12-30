@@ -19,6 +19,7 @@ export default function BatchImport({folder,projects,blocked,submit,writeDrafts,
  const [preview,setPreview]=useState<Candidate|null>(null),[previewError,setPreviewError]=useState(false);
  const [selected,setSelected]=useState(new Set<string>()),[saving,setSaving]=useState(false);
  const [active,setActive]=useState<BatchUpdate|null>(null),[results,setResults]=useState<BatchUpdate[]>([]);
+ const [photos,setPhotos]=useState(true);
  const [started,setStarted]=useState(false),[stopping,setStopping]=useState(false);
  const capacity=Math.max(0,500-projects.length);
  const items=list?(ai?[...list.fresh,...list.empty]:list.fresh):[];
@@ -81,7 +82,7 @@ export default function BatchImport({folder,projects,blocked,submit,writeDrafts,
        if(update.saved||update.error){
          setResults(old=>[...old,update]);setActive(null);
        }else setActive(update);
-     });
+     },photos);
    }catch(e){if(!c.signal.aborted)setError((e as Error).message);}
    finally{setActive(null);setSaving(false);}
  }
@@ -103,7 +104,10 @@ export default function BatchImport({folder,projects,blocked,submit,writeDrafts,
         <button type="button" aria-pressed={ai} disabled={running} onClick={()=>mode(true)}>내 PC에서 AI 초안 작성</button>
         <button type="button" aria-pressed={!ai} disabled={running} onClick={()=>mode(false)}>파일명만 등록</button>
       </div>
-      {ai?<><p className="batch-help">제목과 장면 9컷을 분석하고, 비슷한 공개 작품의 글을 참고해 작품명·부제·소개·분류를 작성합니다. 이미지는 PC 안에서만 분석하고 음성은 사용하지 않습니다.</p><LocalSetup/></>
+      {ai?<><p className="batch-help">제목과 장면 9컷을 분석하고, 비슷한 공개 작품의 글을 참고해 작품명·부제·소개·분류를 작성합니다. 분석은 내 PC에서만 진행합니다.</p>
+        <label className="draft-check"><input type="checkbox" disabled={running} checked={photos} onChange={e=>setPhotos(e.target.checked)}/>하이라이트 사진 6장 자동 등록</label>
+        {photos&&<p className="batch-help">장면을 골라 비공개 초안에 사진과 대표 이미지를 저장합니다. 기존 사진은 유지합니다. 구분되는 장면이 적으면 6장보다 적게 등록됩니다.</p>}
+        <LocalSetup/></>
         :<p className="batch-help">파일명에서 확장자를 빼고 비공개 작품으로 추가합니다. 소개와 사진은 나중에 입력할 수 있습니다.</p>}
       <label className="draft-check"><input type="checkbox" disabled={running} checked={deep} onChange={e=>{setDeep(e.target.checked);setList(null);setPreview(null);setSelected(new Set());}}/>하위 폴더 포함</label>
       {status&&<p role="status" className="batch-help">{status}</p>}
@@ -138,7 +142,8 @@ export default function BatchImport({folder,projects,blocked,submit,writeDrafts,
         {active.sheet&&<img src={active.sheet} alt="내 PC에서 추출한 분석 장면 9컷"/>}
       </div>}
       {!!results.length&&<div className="draft-files">{results.map(({item,saved,error})=><div key={item.id} className="draft-row">
-        {saved?<><Check size={16} className="text-emerald-300"/><span>{saved.title}<small>{item.name}</small></span>
+        {saved?<><Check size={16} className="text-emerald-300"/><span>{saved.title}<small>{item.name} · 사진 {saved.photos}장</small>
+          {saved.warning&&<small className="draft-failure">{saved.warning} 작품 목록에서 사진을 다시 채울 수 있습니다.</small>}</span>
           <Button size="sm" variant="outline" type="button" disabled={saving} onClick={()=>openDraft(saved.id)}>검토</Button></>
           :<span>{item.name}<small className="draft-failure">{error}</small></span>}
       </div>)}</div>}

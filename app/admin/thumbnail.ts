@@ -1,6 +1,6 @@
 import {sendPhoto} from './upload-client';
 // Keep full-size uploads unchanged, including transparency and metadata.
-export async function uploadThumbnail(file:Blob):Promise<string|undefined>{
+export async function uploadThumbnail(file:Blob,signal?:AbortSignal):Promise<string|undefined>{
   try {
     const bitmap=await createImageBitmap(file);
     const canvas=document.createElement('canvas');
@@ -15,6 +15,6 @@ export async function uploadThumbnail(file:Blob):Promise<string|undefined>{
     }finally{bitmap.close();}
     const blob=await new Promise<Blob|null>(done=>canvas.toBlob(done,'image/webp',0.84));
     if(!blob || blob.type!=='image/webp' || blob.size>=file.size)return;
-    return await sendPhoto(blob,'preview-640.webp',()=>{});
+    return await sendPhoto(blob,'preview-640.webp',()=>{},signal);
   }catch{ /* The original remains usable if the browser lacks WebP support. */ }
 }

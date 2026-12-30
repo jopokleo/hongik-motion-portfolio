@@ -2,11 +2,11 @@ import {myboxVideo,projectSchema,workDescription,type Project,type Category} fro
 import type {DraftText} from './draft-content.ts';
 
 export type Candidate={id:string;name:string;folderName:string;existing?:string};
-export type BatchUpdate={item:Candidate;stage:string;error?:string;saved?:{id:string;title:string};sheet?:string};
+export type BatchUpdate={item:Candidate;stage:string;error?:string;saved?:{id:string;title:string;photos?:number;warning?:string};sheet?:string};
 export type BatchProps={
   projects:Project[];blocked:boolean;
   submit:(items:Candidate[])=>Promise<void>;
-  writeDrafts:(items:Candidate[],signal:AbortSignal,report:(update:BatchUpdate)=>void)=>Promise<void>;
+  writeDrafts:(items:Candidate[],signal:AbortSignal,report:(update:BatchUpdate)=>void,photos:boolean)=>Promise<void>;
   review:(id:string)=>void;
 };
 

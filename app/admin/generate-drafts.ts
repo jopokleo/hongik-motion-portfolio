@@ -3,6 +3,7 @@ import {similarExamples} from '@/lib/draft-content';
 import {runStep} from '@/lib/draft-writer';
 import {withDraftText,type BatchUpdate,type Candidate} from '@/lib/mybox-batch';
 import {sampleVideo} from './mybox-sample';
+import {addHighlights} from './highlights';
 import {localWriter,LocalError} from './local-writer';
 
 type Snapshot={data:Portfolio;revision:number;updatedAt:string|null};
@@ -12,7 +13,7 @@ export class SaveError extends Error {}
 // A committed item is the base for the next save, including after a stop.
 // Never abort an in-flight save whose outcome would otherwise be unknown.
 export async function generateDrafts(initial:Snapshot,items:Candidate[],signal:AbortSignal,
-  report:(update:BatchUpdate)=>void,save:Store){
+  report:(update:BatchUpdate)=>void,save:Store,photos:boolean){
   if(!items.length)return;
   const run=await localWriter(signal,stage=>report({item:items[0],stage}));
   let current=initial;
@@ -22,7 +23,8 @@ export async function generateDrafts(initial:Snapshot,items:Candidate[],signal:A
     const show=(stage:string)=>report({item,stage,sheet});
     try{
       show('MYBOX 영상 연결 중');
-      const sample=await sampleVideo(item.id,signal,n=>show('장면 추출 '+n+' / 9'));
+      const needsPhotos=photos&&(!item.existing||(current.data.projects.find(p=>p.id===item.existing)?.images.length??6)<6);
+      const sample=await sampleVideo(item.id,signal,n=>show('장면 추출 '+n+' / 9'),needsPhotos);
       sheet=sample.image;
       signal.throwIfAborted();
       show('1차 · 제목과 장면 분석');
@@ -48,9 +50,21 @@ export async function generateDrafts(initial:Snapshot,items:Candidate[],signal:A
         },
       });
       signal.throwIfAborted();
+      let work=next.project,warning=sample.photoError;
+      if(needsPhotos&&!warning){
+        try{
+          work=await addHighlights(work,sample.stills,signal,show);
+          if(work.images.length<6)warning='구분되는 장면이 부족합니다.';
+        }catch(e){
+          signal.throwIfAborted();
+          warning='사진을 저장하지 못했습니다. '+(e as Error).message;
+        }
+      }
+      signal.throwIfAborted();
       show('비공개 저장 중');
-      current=await save({...current.data,projects:next.projects},current.revision);
-      report({item,stage:'저장 완료',saved:{id:next.project.id,title:next.project.title}});
+      const updated=next.projects.map(p=>p.id===work.id?work:p);
+      current=await save({...current.data,projects:updated},current.revision);
+      report({item,stage:'저장 완료',saved:{id:work.id,title:work.title,photos:work.images.length,warning}});
     }catch(e){
       if(e instanceof SaveError||e instanceof LocalError)throw e;
       if(signal.aborted)break;

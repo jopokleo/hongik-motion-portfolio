@@ -13,7 +13,7 @@ export async function responseData<T>(response:Response):Promise<T>{
   return result as T;
 }
 
-export async function sendPhoto(file:Blob,name:string,report:(message:string)=>void){
+export async function sendPhoto(file:Blob,name:string,report:(message:string)=>void,signal?:AbortSignal){
   if(file.size>8388608)throw Error('사진 한 장당 최대 8MB입니다. WebP 최적화를 사용해 주세요.');
   if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('JPG, PNG, WebP만 지원합니다.');
   const job=transfers.get(file)??{key:crypto.randomUUID(),offset:0};
@@ -23,13 +23,14 @@ export async function sendPhoto(file:Blob,name:string,report:(message:string)=>v
     const start=job.offset, end=Math.min(start+blockSize,file.size);
     const body=file.slice(start,end);
     for(let attempt=0;;attempt++){
+      signal?.throwIfAborted();
       report(Math.round(start/file.size*100)+'%'+(attempt?' · 재시도 '+attempt+'/2':''));
       let transient=true;
       try{
         const res=await fetch('/api/admin/upload',{method:'POST',headers:{
           'Content-Type':file.type,'X-Portfolio-Editor':'1','X-File-Name':encodeURIComponent(name),
           'X-Upload-Key':job.key,'X-Upload-Offset':String(start),'X-Upload-Size':String(file.size)
-        },body,signal:AbortSignal.timeout(45000)});
+        },body,signal:signal?AbortSignal.any([signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000)});
         transient=res.status>=500||res.status===429||res.status===408;
         const data=await responseData<{src?:string;next?:number}>(res);
         if(data.src){job.src=data.src;report('100%');return data.src;}
@@ -37,6 +38,7 @@ export async function sendPhoto(file:Blob,name:string,report:(message:string)=>v
         job.offset=end;
         break;
       }catch(e){
+        signal?.throwIfAborted();
         if(!transient||attempt>=2)throw e;
         await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));
       }

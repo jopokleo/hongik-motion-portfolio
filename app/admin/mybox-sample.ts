@@ -1,4 +1,7 @@
-// Keep decoding in the signed-in browser. The server receives a single small JPEG.
+import {difference,frameQuality,type Still} from '@/lib/highlight-selection';
+import {encodeStill} from './highlights';
+
+// The analysis sheet stays on this PC. Only selected portfolio photos are uploaded.
 export const previewUrl=(id:string)=>'/api/admin/mybox/browse?id='+encodeURIComponent(id);
 
 function waitFor(video:HTMLVideoElement,event:'loadedmetadata'|'seeked'|'loadeddata',signal:AbortSignal){
@@ -20,18 +23,7 @@ function waitFor(video:HTMLVideoElement,event:'loadedmetadata'|'seeked'|'loadedd
   });
 }
 
-// Skip fades to solid black or white when an adjacent shot is available.
-function visible(ctx:CanvasRenderingContext2D){
-  const pixels=ctx.getImageData(0,0,24,14).data;
-  let min=255,max=0;
-  for(let i=0;i<pixels.length;i+=4){
-    const value=(pixels[i]+pixels[i+1]+pixels[i+2])/3;
-    min=Math.min(min,value);max=Math.max(max,value);
-  }
-  return max-min>16;
-}
-
-export async function sampleVideo(id:string,signal:AbortSignal,progress:(count:number)=>void){
+export async function sampleVideo(id:string,signal:AbortSignal,progress:(count:number)=>void,photos=false){
   const video=document.createElement('video');
   video.muted=true;video.playsInline=true;video.preload='metadata';
   try{
@@ -41,7 +33,8 @@ export async function sampleVideo(id:string,signal:AbortSignal,progress:(count:n
     const {duration,videoWidth:w,videoHeight:h}=video;
     if(!w||!h||!Number.isFinite(duration)||duration<.4)throw Error('영상 길이나 해상도를 확인할 수 없습니다.');
     const sheet=document.createElement('canvas'),probe=document.createElement('canvas');
-    probe.width=24;probe.height=14;
+    const frame=document.createElement('canvas'),stills:Still[]=[];
+    probe.width=w>=h?48:28;probe.height=w>=h?28:48;
     const scale=Math.min(448/Math.max(w,h),336/Math.min(w,h),1);
     const width=Math.round(w*scale),height=Math.round(h*scale);
     if(Math.min(width,height)<24)throw Error('영상 해상도가 너무 작습니다.');
@@ -50,26 +43,43 @@ export async function sampleVideo(id:string,signal:AbortSignal,progress:(count:n
     if(!ctx||!small)throw Error('이 브라우저에서는 장면 추출을 지원하지 않습니다.');
     ctx.imageSmoothingQuality='high';
     const times:number[]=[];
-    let useful=0;
+    let useful=0,photoError='';
+    async function examine(time:number){
+      signal.throwIfAborted();
+      const seeked=waitFor(video,'seeked',signal);
+      video.currentTime=time;
+      await seeked;
+      if(video.readyState<2)await waitFor(video,'loadeddata',signal);
+      small!.drawImage(video,0,0,probe.width,probe.height);
+      const pixels=small!.getImageData(0,0,probe.width,probe.height).data;
+      const quality=frameQuality(pixels,probe.width);
+      if(!quality)return false;
+      if(photos&&!photoError&&!stills.some(s=>difference(pixels,s.pixels)<1.2)){
+        try{
+          const blob=await encodeStill(video,frame);
+          stills.push({time:Math.round(video.currentTime*1000)/1000,pixels,quality,blob});
+        }catch(e){photoError=(e as Error).message;}
+      }
+      return true;
+    }
     for(let i=0;i<9;i++){
       for(const offset of [.5,.73]){
-        signal.throwIfAborted();
-        const seeked=waitFor(video,'seeked',signal);
-        video.currentTime=duration*(i+offset)/9;
-        await seeked;
-        if(video.readyState<2)await waitFor(video,'loadeddata',signal);
-        small.drawImage(video,0,0,24,14);
-        if(visible(small)){useful++;break;}
+        if(await examine(duration*(i+offset)/9)){useful++;break;}
       }
       ctx.drawImage(video,i%3*width,Math.floor(i/3)*height,width,height);
       times.push(Math.round(video.currentTime*1000)/1000);
       progress(i+1);
     }
+    // Retry between the original shots only for videos with many fades/repeats.
+    if(photos&&!photoError&&stills.length<6&&useful>=2){
+      for(let i=1;i<9&&stills.length<7;i++)await examine(duration*i/9);
+    }
+    frame.width=frame.height=1;
     if(useful<2)throw Error('화면이 대부분 비어 있어 소개를 작성하지 않았습니다.');
     signal.throwIfAborted();
     for(const quality of [.82,.68,.5,.34]){
       const image=sheet.toDataURL('image/jpeg',quality);
-      if(image.startsWith('data:image/jpeg;base64,')&&image.length<480000)return {image,times};
+      if(image.startsWith('data:image/jpeg;base64,')&&image.length<480000)return {image,times,stills,photoError};
     }
     throw Error('분석용 장면을 압축할 수 없습니다.');
   }finally{

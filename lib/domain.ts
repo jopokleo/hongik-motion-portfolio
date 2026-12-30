@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import {groupIssue} from './work-groups.ts';
 
 export const safeId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(90);
+const adminGroupSchema=z.object({id:safeId,name:z.string().trim().min(1).max(40),parentId:safeId.nullable()});
+export type AdminGroup=z.infer<typeof adminGroupSchema>;
 const text = (max: number) => z.string().max(max);
 const localImage = z.string().max(300).refine(v => v === '' || /^(?:\/?assets\/images\/[a-zA-Z0-9_.-]+\.(?:webp|png|jpe?g)|\/media\/[a-z0-9-]+\.(?:webp|png|jpg))$/.test(v), '업로드한 이미지 또는 기존 이미지 경로를 선택해 주세요.');
 export const categorySchema = z.object({id:safeId,label:z.string().trim().min(1).max(40),parentId:safeId.nullable().default(null),order:z.number().int().min(0).max(10000).default(0)});
@@ -9,6 +12,7 @@ export function cleanVideoAddress(value:string){
   return value.trim().replace(/\r?\n[ \t]*/g,'').replace(/\\&/g,'&').replace(/&amp;/gi,'&');
 }
 export const projectSchema = z.object({
+  adminGroupId:safeId.optional(),
   id:safeId,title:z.string().trim().max(120).default(''),subtitle:text(150).default(''),
   categories:z.array(safeId).max(30).default([]),year:text(20).default(''),order:z.number().int().min(0).max(10000).default(0),
   featured:z.boolean().default(false),sample:z.boolean().default(false),published:z.boolean().default(false),
@@ -41,7 +45,16 @@ export const profileSchema = z.object({
   heroTitle1:text(40).default('Ideas.'),heroTitle2:text(40).default('In motion.'),
   heroDescription:text(500).default('브랜드의 이야기를 영상으로,\n상상 속 장면을 3D로 만듭니다.'),
 });
-export const portfolioSchema = z.object({profile:profileSchema,categories:z.array(categorySchema).max(100),projects:z.array(projectSchema).max(500)}).superRefine((data,ctx)=>{
+export const portfolioSchema = z.object({
+  profile:profileSchema,categories:z.array(categorySchema).max(100),projects:z.array(projectSchema).max(500),
+  adminGroups:z.array(adminGroupSchema).max(500).optional(),
+}).superRefine((data,ctx)=>{
+  const groups=data.adminGroups??[];
+  const issue=groupIssue(groups);
+  if(issue)ctx.addIssue({code:'custom',path:['adminGroups'],message:issue});
+  const ids=new Set(groups.map(g=>g.id));
+  if(data.projects.some(p=>p.adminGroupId&&!ids.has(p.adminGroupId)))
+    ctx.addIssue({code:'custom',message:'작품이 속한 그룹을 찾을 수 없습니다.'});
   const cats=new Map(data.categories.map(c=>[c.id,c]));
   if(cats.size!==data.categories.length || cats.has('all'))ctx.addIssue({code:'custom',message:'카테고리 ID가 중복되거나 예약된 값입니다.'});
   if(new Set(data.projects.map(p=>p.id)).size!==data.projects.length)ctx.addIssue({code:'custom',message:'작품 주소가 중복됩니다.'});
@@ -61,7 +74,7 @@ export function youtubeId(value:string):string|null {
     const parts=u.pathname.split('/').filter(Boolean);return ['embed','shorts','live'].includes(parts[0])?valid(parts[1]):valid(u.searchParams.get('v'));
   }catch{return null;}
 }
-export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {...data,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order).map(({myboxResource,autoImport,...p})=>({
+export function publicPortfolio(data:Portfolio){const sorted=[...data.categories].sort((a,b)=>a.order-b.order);const categories=sorted.filter(c=>!c.parentId).flatMap(c=>[c,...sorted.filter(child=>child.parentId===c.id)]);return {profile:data.profile,categories:[{id:'all',label:'전체',parentId:null,order:-1},...categories],projects:data.projects.filter(p=>p.published).sort((a,b)=>a.order-b.order).map(({myboxResource,autoImport,adminGroupId,...p})=>({
     ...p,myboxPlayback:!!(myboxVideo(p.youtubeUrl)||(!p.youtubeUrl&&myboxResource)),
     youtubeUrl:myboxVideo(p.youtubeUrl)?'':p.youtubeUrl,title:p.title||'제목 없는 작품',
     cover:p.cover||p.images.find(i=>i.src)?.src||p.thumbnail||'/assets/work-cover.svg'
