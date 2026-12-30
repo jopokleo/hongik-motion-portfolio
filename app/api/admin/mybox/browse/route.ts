@@ -44,7 +44,7 @@ export async function GET(req:Request){
   if(!validResource(id)||!/^bytes=\d{1,16}-\d{0,16}$/.test(range))return new Response(null,{status:400});
   try{
     const token=await storedToken();
-    if(token)return await downloadSource(id,token,fetch,range);
+    if(token)return await downloadSource(id,token,fetch,range,true);
   }catch{}
   return new Response(null,{status:422});
 }

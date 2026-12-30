@@ -274,7 +274,7 @@ fieldset:disabled .upload-button {opacity:.5;cursor:not-allowed;}
  .work-visibility .toggle-row small {display:none}
 }
 
-.batch-dialog {margin:auto;color:#eef4ff;background:#111c30;border:1px solid #384960;border-radius:18px;width:min(94vw,530px);max-height:90dvh;overflow:auto;padding:22px}
+.batch-dialog {margin:auto;color:#eef4ff;background:#111c30;border:1px solid #384960;border-radius:18px;width:min(94vw,620px);max-height:90dvh;overflow:auto;padding:22px}
 .batch-dialog::backdrop {background:#020611bf}
 .batch-dialog input {width:17px;height:17px;flex:none;accent-color:#649cff}
 .work-origins {display:flex;gap:4px;padding:10px}
@@ -284,3 +284,46 @@ fieldset:disabled .upload-button {opacity:.5;cursor:not-allowed;}
 .origin-tag.auto {background:#123f3e;color:#8cead6}
 .batch-info {font-size:13px;padding:14px;line-height:1.7;overflow-wrap:anywhere;background:#112535;color:#c1d8eb;border-radius:10px}
 .work-list-item>span {min-width:0;overflow-wrap:anywhere}
+
+.batch-dialog {font-size:14px;line-height:1.55;overscroll-behavior:contain;word-break:keep-all;overflow-wrap:anywhere}
+.batch-title,.batch-count,.batch-title span,.batch-folder,.draft-check,.draft-actions,.draft-row,.draft-row label,.analysis-review button {display:flex;align-items:center;gap:10px}
+.batch-title,.batch-count {justify-content:space-between}
+.batch-title span {font-size:12px;color:#88e6cd;gap:5px}
+.batch-title h3 {font-size:21px;letter-spacing:-.025em;font-weight:600;margin:4px 0}
+.batch-folder {color:#bdd6ff;margin:12px 0 16px;font-size:15px}
+.batch-folder svg,.draft-row>svg {flex:none}
+.draft-mode {display:grid;grid-template-columns:1.3fr 1fr;background:#080f1d;border:1px solid #344261;border-radius:10px;padding:4px;gap:3px}
+.draft-mode button {cursor:pointer;padding:9px 5px;color:#abc0df;border:1px solid transparent;border-radius:7px;font-weight:500}
+.draft-mode [aria-pressed=true] {background:#213863;border-color:#526da0;color:#edf4ff}
+.batch-help,.draft-setup {font-size:13px;line-height:1.7;color:#b7c6df;margin:12px 0}
+.draft-setup {padding:12px 14px;border:1px solid #364b6a;background:#0d1729;border-radius:9px}
+.draft-setup summary,.analysis-review summary {cursor:pointer;color:#c7dbff;font-weight:600}
+.draft-setup a,.draft-setup summary:hover,.analysis-review summary:hover {text-decoration:underline;text-underline-offset:3px;color:#a6d5ff}
+.draft-setup p {margin:9px 0 0}
+.draft-setup code {white-space:pre-wrap;overflow-wrap:anywhere;color:#c8efdb}
+.draft-check,.draft-row label {cursor:pointer;min-height:36px}
+.batch-count {margin:12px 0 8px;color:#cbdaf4;flex-wrap:wrap}
+.batch-count strong {font-weight:600;color:#a9c9ff}
+.draft-files {max-height:min(30dvh,275px);overflow:auto;border-block:1px solid #354663}
+.draft-row {padding:10px 2px}
+.draft-row+.draft-row {border-top:1px solid #2d3d56}
+.draft-row label,.draft-row span {flex:1;min-width:0;overflow-wrap:anywhere}
+.draft-row small {display:block;color:#9fb2ce;font-size:12px;margin-top:2px}
+.draft-preview {text-align:center;overflow-wrap:anywhere;color:#c3d4f2;margin-block:10px}
+.draft-preview strong {display:block;margin-block:6px;font-weight:500;color:#bfeadd}
+.draft-preview video,.draft-preview img,.analysis-review video {display:block;width:100%;max-height:30dvh;background:#050a11;object-fit:contain;margin:9px auto;border-radius:7px}
+.draft-failure,.draft-row .draft-failure {color:#fda8b6;margin-top:8px}
+.draft-progress {width:100%;height:7px;accent-color:#94adff}
+.draft-actions {justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:-22px;background:#111c30;padding:14px 0 16px;margin:4px 0 -15px}
+.analysis-review {margin:10px 0 4px}
+.analysis-review button {display:flex;align-items:baseline;text-align:left;color:#e2edfc;padding:5px 0;cursor:pointer}
+.analysis-review button span {font-variant-numeric:tabular-nums;color:#99c5ff;white-space:nowrap}
+.analysis-review button:hover {text-decoration:underline}
+@media(max-width:520px){
+  .batch-dialog {padding:15px;font-size:13px}
+  .batch-title h3 {font-size:18px}
+  .draft-mode {grid-template-columns:1.55fr 1fr}
+  .draft-mode button {font-size:12px}
+  .draft-actions {bottom:-15px}
+  .draft-actions [data-slot=button] {font-size:13px;min-width:0;padding-inline:10px}
+}

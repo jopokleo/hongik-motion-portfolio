@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import BatchImport from './batch-import';
+import {previewUrl} from './mybox-sample';
 import type {BatchProps} from '@/lib/mybox-batch';
 import {Folder,Film,RefreshCw,ChevronRight,FolderOpen} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -40,7 +41,7 @@ function Thumb({id}:{id:string}){
         setReady(true);cleanup();
       };
       v.onerror=()=>cleanup();
-      v.src='/api/admin/mybox/browse?id='+encodeURIComponent(id);
+      v.src=previewUrl(id);
     });
     let cleanup=()=>{};
     observer.observe(canvas);
@@ -73,13 +74,13 @@ export default function MyboxPicker({catalog,pick,disabled,batch}:{batch:BatchPr
   }
   const shown=items.filter(item=>item.name.toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="mb-5">
-    <Button type="button" disabled={disabled} aria-expanded={open} onClick={()=>open?setOpen(false):items.length?setOpen(true):void load(path)}><FolderOpen size={17}/>{open?'탐색기 닫기':'MYBOX 영상 선택 · 일괄 등록'}</Button>
+    <Button type="button" disabled={disabled} aria-expanded={open} onClick={()=>open?setOpen(false):items.length?setOpen(true):void load(path)}><FolderOpen size={17}/>{open?'탐색기 닫기':'MYBOX 영상 선택 · 초안 만들기'}</Button>
     {open&&<div className="mt-3 rounded-xl border border-slate-700 p-3 text-sm">
       <div className="flex flex-wrap gap-2 items-center mb-3">{path.map((p,i)=><button type="button" className="flex gap-1 items-center text-sky-200 break-all hover:underline" key={p.id} onClick={()=>load(path.slice(0,i+1))}>{i>0&&<ChevronRight size={14}/>}{p.name}</button>)}
       <button type="button" className="ml-auto p-1" aria-label="폴더 새로고침" onClick={()=>load(path)}><RefreshCw size={16}/></button></div>
       <BatchImport key={path[path.length-1].id} {...batch} folder={path[path.length-1]} blocked={batch.blocked||disabled||loading}/>
       <input type="search" className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" placeholder="불러온 폴더와 영상에서 검색" aria-label="폴더와 영상 검색" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <p className="my-3 text-xs leading-5 text-slate-400">영상을 선택하면 원본을 불러와 장면 6장을 추출합니다. 공개로 저장하면 공유 링크가 없어도 원본이 사이트에서 재생됩니다.</p>
+      <p className="my-3 text-xs leading-5 text-slate-400">소개를 자동으로 쓰려면 위의 ‘이 폴더 일괄 등록’을 누르세요. 아래에서 영상 하나를 누르면 기존 방식으로 사진 6장을 추출합니다.</p>
       <div className="grid gap-2 overflow-y-auto max-h-96" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(135px,100%),1fr))'}}>
         {shown.map(item=>{
           const link=item.folder?'':previewLink(item.id,catalog);

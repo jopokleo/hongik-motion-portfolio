@@ -13,7 +13,15 @@ export const projectSchema = z.object({
   categories:z.array(safeId).max(30).default([]),year:text(20).default(''),order:z.number().int().min(0).max(10000).default(0),
   featured:z.boolean().default(false),sample:z.boolean().default(false),published:z.boolean().default(false),
   cover:localImage.default(''),thumbnail:localImage.optional(),coverAlt:text(500).default(''),
-  autoImport:z.object({source:z.string().regex(/^[A-Za-z0-9_+=\/-]{1,512}$/),filename:z.string().max(1024),folder:z.string().max(1024)}).optional(),
+  autoImport:z.object({
+    source:z.string().regex(/^[A-Za-z0-9_+=\/-]{1,512}$/),filename:text(1024),folder:text(1024),
+    // Removed by publicPortfolio along with the original filename and folder.
+    analysis:z.object({
+      genre:text(40),references:z.array(text(120)).max(2),
+      shots:z.array(z.object({time:z.number().finite().nonnegative(),detail:text(180)})).max(5),
+      note:text(180),
+    }).optional(),
+  }).optional(),
   myboxResource:z.string().regex(/^[A-Za-z0-9_+=\/-]{1,512}$/).optional(),
   youtubeUrl:z.string().max(videoAddressLimit,'영상 주소는 8,192자까지 저장할 수 있습니다.').refine(v => !v || !!youtubeId(v) || myboxVideo(v),'유튜브 링크 또는 MYBOX에서 영상을 연 뒤 복사한 주소를 입력해 주세요.').default(''),
   summary:text(2000).default(''),overview:text(22002).default(''),

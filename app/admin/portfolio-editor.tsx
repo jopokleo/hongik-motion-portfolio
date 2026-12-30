@@ -22,7 +22,9 @@ import {toast} from 'sonner';
 import {cleanVideoAddress,videoAddressLimit,myboxVideo,portfolioSchema,type Portfolio,type Project,type Profile} from '@/lib/domain';
 
 import MigrationBackup from './migration-backup';
-import {makeDrafts,type Candidate} from '@/lib/mybox-batch';
+import {makeDrafts,type BatchProps,type Candidate} from '@/lib/mybox-batch';
+import {generateDrafts,SaveError} from './generate-drafts';
+import AnalysisReview from './analysis-review';
 import {readOriginal} from './mybox-frames';
 import {extractFrames,timeLabel,type Frame} from '@/lib/video-frames';
 import VideoImporter from './video-importer';
@@ -103,20 +105,40 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
   const automatic=draft.projects.filter(p=>p.autoImport).length;
   const visibleWorks=draft.projects.filter(p=>origin==='all'||!!p.autoImport===(origin==='auto')).sort((a,b)=>a.order-b.order);
   const project=visibleWorks.find(p=>p.id===selected)||visibleWorks[0];
+  function reviewDraft(id:string){setOrigin('auto');setSelected(id);setTab('works');}
+  async function saveFolder(data:Portfolio,revision:number){
+    try{
+      const res=await fetch('/api/admin/content',{method:'PUT',headers:{'Content-Type':'application/json','X-Portfolio-Editor':'1'},
+        body:JSON.stringify({revision,data}),signal:AbortSignal.timeout(45000)});
+      if(res.status===409){
+        setConflict(true);
+        throw Error('다른 창에서 수정했습니다. 최신 내용을 불러온 뒤 다시 시도하세요.');
+      }
+      const next=await responseData<Snapshot>(res);
+      setSaved(next);setDraft(next.data);setRestored(false);
+      return next;
+    }catch(e){
+      const message=e instanceof Error?e.message:'저장에 실패했습니다.';
+      setError(message);throw new SaveError(message);
+    }
+  }
   async function addFolder(items:Candidate[]){
     if(dirty||busy||pending||conflict)throw Error('먼저 현재 변경 사항을 저장해 주세요.');
     const added=makeDrafts(draft.projects,items);
     if(!added.length)throw Error('모두 등록된 영상입니다.');
     setSaving(true);
     try{
-      const res=await fetch('/api/admin/content',{method:'PUT',headers:{'Content-Type':'application/json','X-Portfolio-Editor':'1'},
-        body:JSON.stringify({revision:saved.revision,data:{...draft,projects:[...draft.projects,...added]}})});
-      if(res.status===409){setConflict(true);throw Error('다른 창에서 수정했습니다. 최신 내용을 불러온 뒤 다시 시도하세요.');}
-      const next=await responseData<Snapshot>(res);
-      setSaved(next);setDraft(next.data);setOrigin('auto');setSelected(added[0].id);setTab('works');
+      await saveFolder({...draft,projects:[...draft.projects,...added]},saved.revision);
+      reviewDraft(added[0].id);
       toast.success(added.length+'개를 비공개 초안으로 저장했습니다.');
     }finally{setSaving(false);}
   }
+  const writeDrafts:BatchProps['writeDrafts']=async(items,signal,report)=>{
+    if(dirty||busy||pending||conflict)throw Error('먼저 현재 변경 사항을 저장해 주세요.');
+    setError('');setUploading(true);setProgress('MYBOX 비공개 초안 작성 중…');
+    try{await generateDrafts(saved,items,signal,report,saveFolder);}
+    finally{setUploading(false);setProgress('');}
+  };
   const captureTask=useRef<AbortController|null>(null);
   useEffect(()=>()=>captureTask.current?.abort(),[]);
   async function fillImages(work:Project){
@@ -264,15 +286,16 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     {error&&<div className="admin-error" role="alert"><p>{error}</p>{conflict&&<Button variant="outline" disabled={busy} onClick={()=>setConfirm({title:'최신 내용으로 다시 불러올까요?',body:'현재 저장하지 않은 입력은 사라집니다. 필요한 내용을 먼저 복사해 두세요.',action:()=>void reload()})}>최신 내용 불러오기</Button>}</div>}
     <Tabs value={tab} onValueChange={v=>{if(!busy){setTab(v);}}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger></TabsList>
       <TabsContent value="import">
-        <VideoImporter batch={{projects:draft.projects,blocked:busy||dirty||!!pending||conflict||!ready,submit:addFolder}} storageKey={draftKey+':video'} remember={remember} categories={categories}
+        <VideoImporter batch={{projects:draft.projects,blocked:busy||dirty||!!pending||conflict||!ready,submit:addFolder,writeDrafts,review:reviewDraft}} storageKey={draftKey+':video'} remember={remember} categories={categories}
           catalog={catalog} entry={entry} onConnect={connectList} sourceConfigured={connected} openSettings={()=>setShowConnection(true)}
           onBusy={setUploading} onImport={imported}/>
       </TabsContent>
       <TabsContent value="works"><div className="works-layout"><section className="admin-worklist" aria-label="작품 목록"><div className="list-heading"><h2>작품 목록</h2><Button size="sm" onClick={()=>addProject()} disabled={busy}><Plus size={16}/>작품 추가</Button></div><div className="work-origins" role="group" aria-label="등록 방식 필터">{(['all','auto','manual'] as const).map(key=><button key={key} type="button" disabled={busy} aria-pressed={origin===key} onClick={()=>setOrigin(key)}>{key==='all'?'전체 '+draft.projects.length:key==='auto'?'자동 '+automatic:'수동 '+(draft.projects.length-automatic)}</button>)}</div>
-      <div className="work-list-items">{!visibleWorks.length&&!!draft.projects.length&&<p className="p-3 text-sm">해당 방식으로 등록된 작품이 없습니다.</p>}{visibleWorks.map(p=><button type="button" key={p.id} disabled={busy} className={`work-list-item ${project?.id===p.id?'selected':''}`} onClick={()=>{setSelected(p.id);}}><div className="work-thumb">{p.cover?<img loading="lazy" decoding="async" src={listPreview(p)} onError={e=>{const original=imageUrl(p.cover);if(e.currentTarget.getAttribute('src')!==original)e.currentTarget.src=original;}} alt=""/>:<ImagePlus size={22}/>}</div><span><strong>{p.title||'새 작품'}</strong><small><b className={p.autoImport?'origin-tag auto':'origin-tag'}>{p.autoImport?'자동':'수동'}</b> {p.published?'공개':'비공개'}{p.featured?' · 메인 노출':''}{p.sample?' · 샘플':''}</small></span></button>)}{!draft.projects.length&&<div className="admin-empty"><ImagePlus/><p>첫 작품을 추가해 보세요.</p></div>}</div></section>
+      <div className="work-list-items">{!visibleWorks.length&&!!draft.projects.length&&<p className="p-3 text-sm">해당 방식으로 등록된 작품이 없습니다.</p>}{visibleWorks.map(p=><button type="button" key={p.id} disabled={busy} className={`work-list-item ${project?.id===p.id?'selected':''}`} onClick={()=>{setSelected(p.id);}}><div className="work-thumb">{p.cover?<img loading="lazy" decoding="async" src={listPreview(p)} onError={e=>{const original=imageUrl(p.cover);if(e.currentTarget.getAttribute('src')!==original)e.currentTarget.src=original;}} alt=""/>:<ImagePlus size={22}/>}</div><span><strong>{p.title||'새 작품'}</strong><small><b className={p.autoImport?'origin-tag auto':'origin-tag'}>{p.autoImport?.analysis?(p.published?'AI 작성':'AI 초안'):p.autoImport?'자동':'수동'}</b> {p.published?'공개':'비공개'}{p.featured?' · 메인 노출':''}{p.sample?' · 샘플':''}</small></span></button>)}{!draft.projects.length&&<div className="admin-empty"><ImagePlus/><p>첫 작품을 추가해 보세요.</p></div>}</div></section>
       <section className="project-editor">{project?<><div className="editor-title"><div><p className="admin-eyebrow">PROJECT EDITOR</p><h2>{project.title||'새 작품'}</h2></div>{project.published&&saved.data.projects.some(p=>p.id===project.id&&p.published)&&<a href={`/work/${project.id}/`} target="_blank" rel="noreferrer">저장된 작품 보기 <ArrowUpRight size={16}/></a>}</div>
         {project.autoImport&&<div className="batch-info"><b className="origin-tag auto">자동</b> {project.autoImport.folder} / {project.autoImport.filename}
           {!project.published&&<p>비공개 초안입니다. 아래 ‘갤러리에 공개’를 켜고 저장하면 방문자가 볼 수 있습니다.</p>}
+          {project.myboxResource&&<AnalysisReview key={project.id} source={project.myboxResource} analysis={project.autoImport.analysis}/>}
           {project.myboxResource&&!project.images.length&&<Button className="mt-2" type="button" size="sm" disabled={busy||!!pending} onClick={()=>fillImages(project)}>MYBOX 장면 6장 추출</Button>}
           {captureTask.current&&<Button type="button" variant="ghost" onClick={()=>captureTask.current?.abort()}>추출 취소</Button>}
         </div>}

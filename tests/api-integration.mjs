@@ -253,12 +253,15 @@ try {
   draft.data.projects.push({id:'empty-work-test',published:true});
   const longViewer='https://mybox.naver.com/share/list/viewer/item?shareKey=example&resourceKey='+'a'.repeat(7200)+'&orderKey=desc';
   draft.data.projects.push({id:'long-address',youtubeUrl:longViewer,published:true});
-  draft.data.projects.push({id:'batch-private',published:false,title:'demo',myboxResource:'abc',autoImport:{source:'abc',filename:'demo.mp4',folder:'QA'}});
+  draft.data.projects.push({id:'batch-private',published:false,title:'demo',myboxResource:'abc',autoImport:{source:'abc',filename:'demo.mp4',folder:'QA',analysis:{genre:'제품 홍보',references:[],shots:[{time:1.2,detail:'private-shot'}],note:'qa-note'}}});
   const publish=await putDraft(draft);
   assert.equal(publish.status,200);
   const updated=await publish.json();
   assert.equal(updated.data.projects.find(p=>p.id==='batch-private').autoImport.filename,'demo.mp4');
+  assert.equal(updated.data.projects.find(p=>p.id==='batch-private').autoImport.analysis.shots[0].time,1.2);
   assert.equal((await get('/api/play?work=batch-private')).status,404);
+  assert.equal((await get('/work/batch-private')).status,404);
+  assert.ok(!(await (await get('/api/portfolio')).text()).includes('private-shot'));
   assert.ok(!(await (await get('/api/portfolio')).text()).includes('batch-private'));
   const reloaded=await (await get('/api/admin/content',{headers:owner})).json();
   assert.equal(reloaded.data.projects.find(p=>p.id==='long-address').youtubeUrl,longViewer);
