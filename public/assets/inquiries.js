@@ -4,6 +4,9 @@
   const modal=$('#inquiry-modal'),write=$('#create-inquiry'),unlock=$('#unlock-inquiry');
   const detail=$('#inquiry-detail'),feedback=$('#inquiry-feedback'),close=$('#close-inquiry');
   const list=$('#board-list'),prev=$('#prev-page'),next=$('#next-page');
+  const create=$('#new-inquiry'),body=write.elements.message;
+  const validPin=value=>Array.from(value).length===4&&!/\s/.test(value);
+  let formDefaults=null,initialText='';
   let page=1,active=null,busy=false,loadId=0;
   function element(tag,text,cls=''){
     const el=document.createElement(tag);
@@ -38,13 +41,23 @@
     if(target===detail)close.focus();
   }
   function clearPrivate(){
-    active=null;write.reset();unlock.reset();detail.replaceChildren();note('');
+    active=null;write.reset();unlock.reset();body.setCustomValidity('');detail.replaceChildren();note('');
   }
   modal.addEventListener('close',clearPrivate);
   window.addEventListener('pagehide',()=>{modal.close();clearPrivate();});
   close.addEventListener('click',()=>modal.close());
   modal.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-  $('#new-inquiry').addEventListener('click',()=>show('문의 작성',write));
+  body.addEventListener('input',()=>body.setCustomValidity(''));
+  create.addEventListener('click',()=>{
+    if(!formDefaults)return;
+    initialText=formDefaults.template;
+    body.placeholder=formDefaults.placeholder;
+    body.value=initialText;
+    body.rows=Math.min(10,Math.max(5,initialText.split('\n').length));
+    body.setSelectionRange(0,0);
+    show('문의 작성',write);
+    body.scrollTop=0;
+  });
   async function load(number){
     const id=++loadId;
     prev.disabled=next.disabled=true;
@@ -52,6 +65,8 @@
       const result=await request(null,number);
       if(id!==loadId)return;
       if(!result.items.length&&number>1)return load(1);
+      formDefaults=result.form;
+      create.disabled=!formDefaults;
       page=number;
       const pages=Math.max(1,Math.ceil(result.total/result.limit));
       $('#board-total').textContent='전체 문의 '+result.total.toLocaleString('ko-KR')+'건';
@@ -72,7 +87,17 @@
         label.prepend(lock);
         row.append(element('span','#'+item.id),label,element('span',item.day.replaceAll('-','.')),
           element('span',item.answered?'답변 완료':'접수','board-state'+(item.answered?' answered':'')));
-        row.addEventListener('click',()=>{active=item;show('문의 #'+item.id,unlock);});
+        row.addEventListener('click',()=>{
+          active=item;
+          const legacy=!item.salt.startsWith('p4:');
+          const field=unlock.elements.password;
+          field.value='';
+          field.removeAttribute('maxlength');
+          field.minLength=legacy?8:4;
+          field.maxLength=legacy?128:4;
+          $('#unlock-label').textContent=legacy?'기존 글 비밀번호 (8자 이상)':'글 비밀번호 (4자)';
+          show('문의 #'+item.id,unlock);
+        });
         list.append(row);
       }
     }catch{
@@ -84,9 +109,16 @@
     }
   }
   prev.onclick=()=>load(page-1);next.onclick=()=>load(page+1);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&!modal.open&&formDefaults)void load(page);
+  });
   function submit(form,run){
     form.addEventListener('submit',async e=>{
       e.preventDefault();if(busy)return;
+      if(form===write&&body.value.trim()===initialText.trim()){
+        body.setCustomValidity('문의 내용을 작성해 주세요.');
+        body.reportValidity();return;
+      }
       busy=true;close.disabled=true;
       const button=form.querySelector('button'),original=button.textContent;
       const data=Object.fromEntries(new FormData(form));
@@ -104,8 +136,8 @@
   }
   submit(write,async({password,...fields})=>{
     if(!fields.author.trim()||!fields.title.trim()||!fields.message.trim())throw Error('작성자와 제목, 문의 내용을 입력해 주세요.');
-    if(password.trim().length<8)throw Error('비밀번호를 8자 이상 입력해 주세요.');
-    const salt=crypto.randomUUID();
+    if(!validPin(password))throw Error('글 비밀번호는 공백 없이 4자로 입력해 주세요.');
+    const salt='p4:'+crypto.randomUUID();
     const saved=await request({...fields,action:'create',salt,proof:await proof(password,salt)});
     write.reset();
     detail.replaceChildren(element('strong','문의 번호 #'+saved.id,'board-success'),
@@ -115,6 +147,7 @@
   submit(unlock,async({password})=>{
     if(!active)return;
     const {id,salt}=active;
+    if(salt.startsWith('p4:')&&!validPin(password))throw Error('글 비밀번호를 4자로 입력해 주세요.');
     const item=await request({action:'open',id,proof:await proof(password,salt)});
     if(!modal.open||active?.id!==id)return;
     detail.replaceChildren(element('small',item.topic+' · '+item.author+(item.contact?' · '+item.contact:'')),

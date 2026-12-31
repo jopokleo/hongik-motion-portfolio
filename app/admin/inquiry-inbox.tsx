@@ -4,10 +4,12 @@ import {RefreshCw,Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Textarea} from '@/components/ui/textarea';
 import {responseData} from './upload-client';
+import type {InquiryFormSettings} from '@/lib/inquiry-form';
+import InquiryFormDialog from './inquiry-form-dialog';
 
 type Inquiry={id:number;author:string;contact:string;title:string;topic:string;message:string;
   created_at:string;reply:string;replied_at:string|null;version:number};
-type Page={items:Inquiry[];total:number;page:number;limit:number};
+type Page={items:Inquiry[];total:number;page:number;limit:number;form:InquiryFormSettings};
 const endpoint='/api/admin/inquiries';
 const when=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'});
 
@@ -54,7 +56,11 @@ export default function InquiryInbox({disabled,onBusy,onEditing}:{disabled:boole
   }
   return <section className="admin-panel inbox" aria-label="문의 관리">
     <div className="editor-title"><div><p className="admin-eyebrow">INQUIRIES</p><h2>문의 게시판 {result&&'· '+result.total+'건'}</h2></div>
-      <Button type="button" size="sm" disabled={locked} variant="outline" onClick={()=>{if(leave())setRefresh(v=>v+1);}}><RefreshCw size={15}/>새로고침</Button>
+      <div className="inbox-tools">
+        {result?.form&&<InquiryFormDialog value={result.form} disabled={locked} onBusy={onBusy}
+          onSaved={form=>{setResult({...result,form});setMessage('새 문의에 적용할 작성 양식을 저장했습니다.');}}/>}
+        <Button type="button" size="sm" disabled={locked} variant="outline" onClick={()=>{if(leave())setRefresh(v=>v+1);}}><RefreshCw size={15}/>새로고침</Button>
+      </div>
     </div>
     <p className="panel-description">모든 문의를 열람할 수 있습니다. 답변은 작성자가 글 비밀번호로 확인하며 이메일은 발송되지 않습니다.</p>
     {error&&<p className="storage-warning" role="alert">{error}</p>}

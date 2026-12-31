@@ -16,7 +16,7 @@
         <h1>문의 게시판<span class="accent">.</span></h1>
         <p>영상 제작부터 3D 시각화까지, 준비 중인 프로젝트에 대해 알려 주세요.</p>
       </div>
-      <button type="button" id="new-inquiry" class="board-primary">
+      <button type="button" id="new-inquiry" class="board-primary" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l5-1L21 7a2.8 2.8 0 0 0-4-4L5 15z"/></svg>문의 작성
       </button>
     </header>
@@ -41,15 +41,15 @@
         </div>
         <label>이메일 (선택)<input name="contact" type="email" maxlength="254" placeholder="연락받을 이메일"></label>
         <label>제목<input name="title" required maxlength="100" placeholder="어떤 작업이 필요하신가요?"></label>
-        <label>문의 내용<textarea rows="5" name="message" required maxlength="3000" placeholder="제작 목적, 영상 길이, 희망 일정이나 예산을 알려 주시면 답변에 도움이 됩니다."></textarea></label>
-        <label>글 비밀번호<input name="password" required type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="8자 이상 입력해 주세요"></label>
+        <label>문의 내용<textarea rows="5" name="message" required maxlength="3000"></textarea></label>
+        <label>글 비밀번호 (4자)<input name="password" required type="password" minlength="4" maxlength="4" autocomplete="new-password" placeholder="공백 없이 4자를 입력해 주세요"></label>
         <input type="text" name="website" tabindex="-1" aria-hidden="true" hidden autocomplete="off">
         <p class="board-help">답변은 이 게시판에서 확인합니다. 문의 번호와 비밀번호를 기억해 주세요. 비밀번호는 찾을 수 없습니다.</p>
         <button class="board-primary" type="submit">비공개 문의 등록</button>
       </form>
       <form id="unlock-inquiry" method="dialog" hidden autocomplete="off">
         <p class="board-help">작성할 때 정한 비밀번호를 입력하면 문의 내용과 답변을 볼 수 있습니다.</p>
-        <label>글 비밀번호<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="off"></label>
+        <label><span id="unlock-label">글 비밀번호 (4자)</span><input name="password" type="password" required minlength="4" maxlength="4" autocomplete="off"></label>
         <button class="board-primary" type="submit">문의 확인</button>
       </form>
       <div id="inquiry-detail" hidden></div>

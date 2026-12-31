@@ -1,6 +1,9 @@
 name: Deploy portfolio
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/admin/inquiry-form-dialog.tsx']
 permissions:
   contents: read
 concurrency:
@@ -8,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == '42692e54caf27ca65a23812babe1615ff17d7a24')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
