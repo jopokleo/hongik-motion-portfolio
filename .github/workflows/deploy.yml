@@ -1,9 +1,6 @@
 name: Deploy portfolio
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['app/admin/theme-editor.tsx']
 permissions:
   contents: read
 concurrency:
@@ -11,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == 'bc53003576ed137b54552d100e2469bda1dd4932')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
