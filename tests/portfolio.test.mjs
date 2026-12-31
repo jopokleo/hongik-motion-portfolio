@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {portfolioSchema,publicPortfolio,imageRefs,youtubeId,sniffImage} from '../lib/domain.ts';
-import {readPortfolio,savePortfolio,pinOwner,isPublicMedia} from '../lib/repository.ts';
+import {readPortfolio,savePortfolio,pinOwner,isPublicMedia,MissingMediaError} from '../lib/repository.ts';
 import {validWriteOrigin} from '../lib/auth-policy.ts';
 
 test('career details preserve multiline text on save and public read',async()=>{
@@ -18,7 +18,39 @@ test('career details preserve multiline text on save and public read',async()=>{
   }finally{db.sqlite.close();}
 });
 
-function makeDb(){const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../drizzle/0000_right_mojo.sql',import.meta.url),'utf8'));return {sqlite,prepare(sql){const statement=sqlite.prepare(sql);let values=[];return {bind(...args){values=args;return this;},async first(){return statement.get(...values)||null;},async run(){const result=statement.run(...values);return {meta:{changes:Number(result.changes)}};}};},async batch(statements){sqlite.exec('BEGIN');try{const results=[];for(const s of statements)results.push(await s.run());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};}
+function makeDb(){
+  const sqlite=new DatabaseSync(':memory:');
+  for(const migration of ['0000_right_mojo','0001_image_chunks']){
+    sqlite.exec(readFileSync(new URL('../drizzle/'+migration+'.sql',import.meta.url),'utf8'));
+  }
+  return {sqlite,prepare(sql){
+    const statement=sqlite.prepare(sql);
+    let values=[];
+    return {
+      bind(...args){values=args;return this;},
+      async first(){return statement.get(...values)||null;},
+      async run(){
+        if(sql.includes('RETURNING size')){
+          const results=statement.all(...values);
+          return {results,meta:{changes:results.length}};
+        }
+        const result=statement.run(...values);
+        return {meta:{changes:Number(result.changes)}};
+      },
+    };
+  },async batch(statements){
+    sqlite.exec('BEGIN');
+    try{const results=[];for(const s of statements)results.push(await s.run());sqlite.exec('COMMIT');return results;}
+    catch(e){sqlite.exec('ROLLBACK');throw e;}
+  }};
+}
+function uploads(db,ids){
+  for(const id of ids){
+    db.sqlite.prepare("INSERT INTO portfolio_media VALUES(?, 'owner', ?, 'image/webp', 3, '2025-01-01')").run(id,id);
+    db.sqlite.prepare('INSERT INTO portfolio_image_chunks VALUES(?,0,?)').run(id,new Uint8Array([1,2,3]));
+  }
+}
+
 test('legacy home profiles gain defaults and edited or hidden hero fields persist',async()=>{
   const db=makeDb();
   try{
@@ -45,6 +77,7 @@ test('published media lookup avoids exposing images from unpublished works',asyn
   const db=makeDb();
   try{
     const {data}=await readPortfolio(db);
+    uploads(db,['public.png','private.png','public-gallery.png']);
     data.projects[0].cover='/media/public.png';
     data.projects[1].published=false;
     data.projects[1].cover='/media/private.png';
@@ -116,6 +149,7 @@ test('empty works save as drafts or publish with display-only defaults',async()=
       {id:'link-only',published:true,youtubeUrl:'https://mybox.naver.com/share/list/viewer/abc?shareKey=example'},
       {id:'image-only',published:true,images:[{src:'/media/frame.png',alt:'',caption:''}]}
     ]});
+    uploads(db,['frame.png']);
     await savePortfolio(db,minimal,0);
     const saved=(await readPortfolio(db)).data;
     const publicWorks=publicPortfolio(saved).projects;
@@ -164,6 +198,7 @@ test('reselect cover, reorder, multi-remove, replace and save existing photos',a
     assert.equal(filterPhotos(next,[1],true).images[0].src,images[3].src);
     const separate={...work,cover:'/media/other.webp'};
     assert.equal(filterPhotos(separate,[0,1]).cover,separate.cover);
+    uploads(db,['updated.webp','photo-3.webp','photo-5.webp']);
     data.projects[0]=next;
     await savePortfolio(db,portfolioSchema.parse(data),0);
     const saved=(await readPortfolio(db)).data.projects[0];
@@ -222,5 +257,69 @@ test('folder import saves private filename drafts, keeps provenance and skips ed
     assert.equal(newVideos(result.projects,[pick('abc','renamed.mp4')]).length,0);
     assert.ok(!JSON.stringify(publicPortfolio(result)).includes('작업폴더'));
     assert.throws(()=>makeDrafts(Array(500).fill(manual),[pick('next')]),/500/);
+  }finally{db.sqlite.close();}
+});
+
+test('deleting works atomically removes only their last image references and all chunks',async()=>{
+  const db=makeDb();
+  try{
+    const {data}=await readPortfolio(db);
+    const keys=['unused','cover','thumb','gallery','shared','reused','private'];
+    uploads(db,keys.map(k=>k+'.webp'));
+    db.sqlite.prepare("INSERT INTO portfolio_image_chunks VALUES('gallery.webp',1,?)").run(new Uint8Array([2]));
+    const image=key=>({src:'/media/'+key+'.webp',alt:'',caption:''});
+    const initial=portfolioSchema.parse({...data,projects:[
+      {id:'a',cover:image('cover').src,thumbnail:image('thumb').src,images:['cover','gallery','shared','reused'].map(image),published:true},
+      {id:'b',images:['gallery','private'].map(image),myboxResource:'abc'},
+      {id:'c',published:false,thumbnail:image('shared').src,cover:image('private').src},
+    ]});
+    await savePortfolio(db,initial,0);
+    const next={...initial,projects:[initial.projects[2],{...initial.projects[0],id:'d',cover:image('reused').src,thumbnail:undefined,images:[]}]};
+    const result=await savePortfolio(db,next,1);
+    assert.deepEqual(result.removedMedia,{count:3,bytes:9});
+    for(const [table,field] of [['portfolio_media','id'],['portfolio_image_chunks','media_id']]){
+      const actual=db.sqlite.prepare('SELECT '+field+' AS id FROM '+table+' ORDER BY id').all().map(r=>r.id);
+      assert.deepEqual(actual,['private.webp','reused.webp','shared.webp','unused.webp']);
+    }
+    const last=await savePortfolio(db,{...next,projects:[]},2);
+    assert.deepEqual(last.removedMedia,{count:3,bytes:9});
+  }finally{db.sqlite.close();}
+});
+
+test('cleanup rolls back on failed writes and ignores edits that only detach a photo',async()=>{
+  const db=makeDb();
+  try{
+    uploads(db,['still.webp','keep.webp']);
+    const {data}=await readPortfolio(db);
+    const base=portfolioSchema.parse({...data,projects:[{id:'a',cover:'/media/still.webp'},{id:'b',thumbnail:'/media/keep.webp'}]});
+    await savePortfolio(db,base,0);
+    const changed=structuredClone(base);changed.projects[0].cover='';
+    assert.equal((await savePortfolio(db,changed,1)).removedMedia.count,0);
+    const empty={...base,projects:[]};
+    assert.equal(await savePortfolio(db,empty,1),null);
+    const missing=portfolioSchema.parse({...data,projects:[{id:'other',cover:'/media/missing.jpg'}]});
+    await assert.rejects(savePortfolio(db,missing,2),MissingMediaError);
+    db.sqlite.exec("CREATE TRIGGER stop_write BEFORE UPDATE ON portfolio_documents BEGIN SELECT RAISE(ABORT, 'write failed'); END;");
+    await assert.rejects(savePortfolio(db,empty,2),/write failed/);
+    assert.equal((await readPortfolio(db)).revision,2);
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM portfolio_media').get().n,2);
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM portfolio_image_chunks').get().n,2);
+  }finally{db.sqlite.close();}
+});
+
+test('a concurrent save after the deletion plan protects the newly shared image',async()=>{
+  const db=makeDb();
+  try{
+    uploads(db,['pic.webp']);
+    const {data}=await readPortfolio(db);
+    const base=portfolioSchema.parse({...data,projects:[{id:'a',cover:'/media/pic.webp'}]});
+    await savePortfolio(db,base,0);
+    const concurrent={...db,async batch(sql){
+      await savePortfolio(db,{...base,projects:[...base.projects,{...base.projects[0],id:'b'}]},1);
+      return db.batch(sql);
+    }};
+    assert.equal(await savePortfolio(concurrent,{...base,projects:[]},1),null);
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM portfolio_image_chunks').get().n,1);
+    assert.equal((await readPortfolio(db)).data.projects.length,2);
   }finally{db.sqlite.close();}
 });

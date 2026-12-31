@@ -1,3 +1,4 @@
+import {highlightCount} from './highlight-selection.ts';
 import {z} from 'zod';
 import {workDescription,type Category,type Project} from './domain.ts';
 
@@ -7,7 +8,7 @@ const required=(max:number)=>plain(max).refine(s=>s.length>0);
 
 export const observationSchema=z.object({
   genre:z.enum(genres),subject:required(160),
-  shots:z.array(z.object({frame:z.number().int().min(1).max(9),detail:required(180)})).min(2).max(5),
+  shots:z.array(z.object({frame:z.number().int().min(1).max(highlightCount),detail:required(180)})).min(2).max(5),
   note:plain(180).default(''),
 }).refine(o=>new Set(o.shots.map(s=>s.frame)).size===o.shots.length);
 export type Observation=z.infer<typeof observationSchema>;

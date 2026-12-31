@@ -104,7 +104,7 @@ export default function BatchImport({folder,projects,blocked,submit,writeDrafts,
         <button type="button" aria-pressed={ai} disabled={running} onClick={()=>mode(true)}>내 PC에서 AI 초안 작성</button>
         <button type="button" aria-pressed={!ai} disabled={running} onClick={()=>mode(false)}>파일명만 등록</button>
       </div>
-      {ai?<><p className="batch-help">제목과 장면 9컷을 분석하고, 비슷한 공개 작품의 글을 참고해 작품명·부제·소개·분류를 작성합니다. 분석은 내 PC에서만 진행합니다.</p>
+      {ai?<><p className="batch-help">제목과 장면 6컷을 분석하고, 비슷한 공개 작품의 글을 참고해 작품명·부제·소개·분류를 작성합니다. 분석은 내 PC에서만 진행합니다.</p>
         <label className="draft-check"><input type="checkbox" disabled={running} checked={photos} onChange={e=>setPhotos(e.target.checked)}/>하이라이트 사진 6장 자동 등록</label>
         {photos&&<p className="batch-help">장면을 골라 비공개 초안에 사진과 대표 이미지를 저장합니다. 기존 사진은 유지합니다. 구분되는 장면이 적으면 6장보다 적게 등록됩니다.</p>}
         <LocalSetup/></>
@@ -139,7 +139,8 @@ export default function BatchImport({folder,projects,blocked,submit,writeDrafts,
       <progress className="draft-progress" value={results.length} max={chosen.length||1}/>
       {active&&<div className="draft-preview">
         <p>{active.item.name}</p><strong>{active.stage}</strong>
-        {active.sheet&&<img src={active.sheet} alt="내 PC에서 추출한 분석 장면 9컷"/>}
+        {active.sheet&&<figure><img src={active.sheet} alt="내 PC에서 추출한 분석 장면 6컷"/>
+          <figcaption>분석용 미리보기 6컷 · {photos?'기존 사진 포함 최대 6장':'글만 작성'}</figcaption></figure>}
       </div>}
       {!!results.length&&<div className="draft-files">{results.map(({item,saved,error})=><div key={item.id} className="draft-row">
         {saved?<><Check size={16} className="text-emerald-300"/><span>{saved.title}<small>{item.name} · 사진 {saved.photos}장</small>

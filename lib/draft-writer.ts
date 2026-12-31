@@ -1,3 +1,4 @@
+import {highlightCount} from './highlight-selection.ts';
 import {genres,observationSchema,repeatsExample,writingSchema,type Observation,type Writing} from './draft-content.ts';
 
 type Observe={step:'observe';filename:string;image:string};
@@ -11,7 +12,7 @@ const object=(properties:Record<string,unknown>)=>({
 });
 const observationsFormat=object({
   genre:{type:'string',enum:genres},subject:string,
-  shots:{type:'array',maxItems:5,items:object({frame:{type:'integer',minimum:1,maximum:9},detail:string})},
+  shots:{type:'array',maxItems:5,items:object({frame:{type:'integer',minimum:1,maximum:highlightCount},detail:string})},
   note:string,
 });
 const writingFormat=object({
@@ -39,11 +40,11 @@ const common=[
 function prompt(input:Observe|Write):ModelInput{
   if(input.step==='observe')return {
     system:[common,
-      '3×3 배열은 동일 영상에서 시간순으로 추출한 9개 장면이다. 왼쪽 위부터 가로로 1~9번이다.',
+      '동일 영상에서 시간순으로 추출한 6개 장면이다. 왼쪽 위부터 각 줄을 가로로 읽고 다음 줄로 내려가며 1~6번이다.',
       '파일명은 대상을 식별할 단서다. 확장자, 수정 버전, 날짜, 해상도를 제거하고 화면과 일치하는 이름만 subject에 보존한다. 화면과 충돌하면 화면을 우선하고 note에 확인할 점을 쓴다.',
       'genre는 다음 중 하나다. '+genres.join(' / '),
-      '시간대가 다른 2~4개의 대표 장면을 고른다. frame은 1~9 사이 정수이고 detail에는 거기서 보이는 구체적인 대상, 배치, 자막, 행동만 한 문장으로 기록한다. 장면을 식별할 수 없으면 shots를 빈 배열로 둔다.',
-      '형식 {"genre":"분류","subject":"대상 또는 확인된 작품명","shots":[{"frame":2,"detail":"장면 설명"},{"frame":7,"detail":"장면 설명"}],"note":"불확실한 점 한 문장 또는 빈 문자열"}',
+      '시간대가 다른 2~4개의 대표 장면을 고른다. frame은 1~6 사이 정수이고 detail에는 거기서 보이는 구체적인 대상, 배치, 자막, 행동만 한 문장으로 기록한다. 장면을 식별할 수 없으면 shots를 빈 배열로 둔다.',
+      '형식 {"genre":"분류","subject":"대상 또는 확인된 작품명","shots":[{"frame":2,"detail":"장면 설명"},{"frame":5,"detail":"장면 설명"}],"note":"불확실한 점 한 문장 또는 빈 문자열"}',
     ].join('\n'),
     text:JSON.stringify({filename:input.filename}),image:input.image,format:observationsFormat,
   };

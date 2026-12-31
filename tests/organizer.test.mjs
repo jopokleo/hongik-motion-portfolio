@@ -82,6 +82,7 @@ test('highlights use local observations, filter blank/duplicate shots and keep c
   const samples=Array.from({length:9},(_,i)=>frame(i,20*i));
   const result=chooseHighlights([frame(10,200,0),...samples,frame(14,120)],[6,2]);
   assert.equal(result.frames.length,6);
+  assert.equal(chooseHighlights(samples,[],9).frames.length,6);
   assert.equal(result.cover.time,2);
   assert.ok(result.frames.includes(samples[6]));
   assert.ok(!result.frames.some(s=>s.time===10));

@@ -8,7 +8,7 @@ import {runStep} from '../lib/draft-writer.ts';
 const item={id:'abc',name:'fixture_v2.mp4',folderName:'private-folder'};
 const categories=[{id:'promo',label:'홍보영상',order:0,parentId:null}];
 const observations={genre:'제품 홍보',subject:'고정 장치',shots:[
-  {frame:2,detail:'본체와 손잡이가 위에서 보입니다.'},{frame:7,detail:'손잡이가 오른쪽으로 돌아갑니다.'},
+  {frame:2,detail:'본체와 손잡이가 위에서 보입니다.'},{frame:5,detail:'손잡이가 오른쪽으로 돌아갑니다.'},
 ],note:'기능 이름 확인'};
 const writing={title:'고정 장치 | 제품 홍보영상',subtitle:'손잡이의 움직임',labels:['홍보영상'],
   summary:'고정 장치의 사용 순서를 소개하는 영상입니다.',overview:'먼저 본체의 모양을 보여줍니다. 이어 손잡이를 돌리는 동작을 가까이에서 보여줍니다.'};
@@ -29,6 +29,8 @@ test('the local writer uses frames only in the first pass and limits editable fi
   assert.deepEqual(second,writing);
   assert.equal(requests[0].image,'local-image');
   assert.match(requests[0].text,/fixture_v2.mp4/);
+  assert.equal(requests[0].format.properties.shots.items.properties.frame.maximum,6);
+  assert.match(requests[0].system,/1~6번/);
   assert.ok(!('image' in requests[1])&&!requests[1].text.includes(item.name));
   assert.match(requests[1].text,/reference intro/);
   assert.match(requests[1].text,/손잡이/);
@@ -36,7 +38,7 @@ test('the local writer uses frames only in the first pass and limits editable fi
 });
 
 test('bad output, empty evidence, invalid shot indices and copying fail closed',async()=>{
-  for(const data of [null,'bad',{}, {...observations,shots:[]},{...observations,shots:observations.shots.map(s=>({...s,frame:10}))},
+  for(const data of [null,'bad',{}, {...observations,shots:[]},{...observations,shots:observations.shots.map(s=>({...s,frame:7}))},
       {...observations,shots:[observations.shots[0],observations.shots[0]]}]){
     assert.equal(await runStep({step:'observe',filename:item.name,image:'x'},async()=>JSON.stringify(data)),null);
   }

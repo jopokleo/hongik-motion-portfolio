@@ -1,4 +1,4 @@
-import {chooseHighlights,type Still} from '@/lib/highlight-selection';
+import {chooseHighlights,highlightCount,type Still} from '@/lib/highlight-selection';
 import type {Project} from '@/lib/domain';
 import {timeLabel} from '@/lib/video-frames';
 import {sendPhoto} from './upload-client';
@@ -28,7 +28,7 @@ export async function addHighlights(work:Project,stills:Still[],signal:AbortSign
   const images=[...work.images];
   const available=stills.filter(s=>!images.some(p=>p.caption===caption(s.time)));
   const keyTimes=work.autoImport?.analysis?.shots.map(s=>s.time)??[];
-  const {frames,cover}=chooseHighlights(available,keyTimes,6-images.length);
+  const {frames,cover}=chooseHighlights(available,keyTimes,highlightCount-images.length);
   let main:Project['images'][number]|undefined;
   for(const frame of frames){
     signal.throwIfAborted();

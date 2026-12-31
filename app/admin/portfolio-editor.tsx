@@ -22,6 +22,8 @@ import {toast} from 'sonner';
 import {cleanVideoAddress,videoAddressLimit,myboxVideo,portfolioSchema,type Portfolio,type Project,type Profile} from '@/lib/domain';
 
 import MigrationBackup from './migration-backup';
+import StorageManager from './storage-manager';
+import {planMediaChange,fileSize,type MediaUsage} from '@/lib/media-references';
 import {makeDrafts,type BatchProps,type Candidate} from '@/lib/mybox-batch';
 import {generateDrafts,SaveError} from './generate-drafts';
 import AnalysisReview from './analysis-review';
@@ -47,7 +49,7 @@ function VideoAddress({id,value,placeholder,onValue}:{id:string;value:string;pla
   </>;
 }
 
-type Snapshot={data:Portfolio;revision:number;updatedAt:string|null};
+type Snapshot={data:Portfolio;revision:number;updatedAt:string|null;removedMedia?:MediaUsage};
 type Confirm={title:string;body:string;label?:string;action:()=>void};
 const remoteUrl=(path:string)=>path.startsWith('/media/')?'/api/admin'+path:path.startsWith('/')?path:`/${path}`;
 function Field({label,id,children,hint}:{label:string;id?:string;children:ReactNode;hint?:string}){return <div className="admin-field"><Label htmlFor={id}>{label}</Label>{children}{hint&&<p className="field-hint">{hint}</p>}</div>;}
@@ -113,9 +115,11 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     if(busy||pending||!works.length)return;
     const ids=new Set(works.map(p=>p.id));
     const published=saved.data.projects.filter(p=>ids.has(p.id)&&p.published).length;
+    const images=planMediaChange(saved.data.projects.filter(p=>ids.has(p.id)),draft.projects.filter(p=>!ids.has(p.id))).remove.length;
+    const impact=images?'다른 작품에서 쓰지 않는 서버 이미지 최대 '+images+'개도 함께 삭제됩니다.':'함께 삭제될 서버 이미지는 없습니다.';
     const titles=works.slice(0,3).map(p=>p.title||'새 작품').join(', ')+(works.length>3?' 외 '+(works.length-3)+'개':'');
     setConfirm({title:'작품 '+works.length+'개를 삭제할까요?',label:'목록에서 삭제',
-      body:titles+' · 현재 공개 중인 작품 '+published+'개가 포함됩니다. 변경 내용을 저장하면 포트폴리오에서 삭제되며 MYBOX 원본은 유지됩니다. 저장 전에는 되돌릴 수 있습니다.',
+      body:titles+' · 현재 공개 중인 작품 '+published+'개가 포함됩니다. 저장하면 선택한 작품이 영구 삭제됩니다. '+impact+' 공유 사진과 MYBOX 원본은 유지됩니다. 저장 전까지만 되돌릴 수 있습니다.',
       action:()=>{
         const {next,removed}=removeWorks(draft,ids);
         setDeletions(history=>[...history,removed]);setDraft(next);clear?.();
@@ -176,7 +180,7 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
         if(!work.myboxResource||work.images.length>=6)continue;
         const report=(stage:string)=>setProgress('작품 '+(i+1)+' / '+works.length+' · '+stage);
         try{
-          const sample=await sampleVideo(work.myboxResource,c.signal,n=>report('장면 분석 '+n+' / 9'),true);
+          const sample=await sampleVideo(work.myboxResource,c.signal,n=>report('장면 분석 '+n+' / 6'),true);
           if(sample.photoError)throw Error(sample.photoError);
           const result=await addHighlights(work,sample.stills,c.signal,report);
           if(result.images.length>work.images.length)updateProject(work.id,result);
@@ -206,7 +210,9 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     setSaving(true);
     try{const response=await fetch('/api/admin/content',{method:'PUT',headers:{'Content-Type':'application/json','X-Portfolio-Editor':'1'},body:JSON.stringify({data:result.data,revision:saved.revision})});
       setConflict(response.status===409);const next=await responseData<Snapshot>(response);
-      setRestored(false);setSaved(next);setDraft(next.data);setDeletions([]);setConflict(false);toast.success('저장했습니다. 포트폴리오에 반영됩니다.');
+      setRestored(false);setSaved(next);setDraft(next.data);setDeletions([]);setConflict(false);
+      const removed=next.removedMedia;
+      toast.success(removed?.count?'저장 완료 · 이미지 '+removed.count+'개 삭제 · '+fileSize(removed.bytes)+' 정리':'저장했습니다. 포트폴리오에 반영됩니다.');
     }catch(e){setError('변경 내용 저장 실패 · '+(e instanceof Error?e.message:'입력 내용은 유지됩니다.'));}finally{setSaving(false);}
   }
   async function reload(){setSaving(true);try{const res=await fetch('/api/admin/content',{cache:'no-store'});const data=await res.json() as Snapshot&{error?:string};if(!res.ok)throw new Error(data.error);setSaved(data);setFilter(allWorks);setDeletions([]);setPending(null);setRestored(false);setDraft(data.data);setSelected(data.data.projects[0]?.id||null);setError('');setConflict(false);toast.success('최신 내용을 불러왔습니다.');}catch(e){setError(e instanceof Error?e.message:'불러오지 못했습니다.');}finally{setSaving(false);}}
@@ -314,7 +320,9 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
   return <main className="admin-shell"><Toaster theme="dark" richColors position="bottom-right"/>
     <header className="admin-header"><a className="admin-brand" href="/" target="_blank" rel="noreferrer">hk<span>.</span></a><div><p className="admin-eyebrow">PORTFOLIO STUDIO</p><h1>포트폴리오 관리</h1></div><div className="admin-account"><span>{email}</span><MigrationBackup disabled={dirty||busy}/><form method="post" action={signOutUrl} onSubmit={()=>{try{sessionStorage.removeItem(draftKey);sessionStorage.removeItem(draftKey+':video');}catch{}}}><button type="submit">로그아웃</button></form></div></header>
     {showConnection&&<MyboxSettings close={()=>setShowConnection(false)} changed={setConnected}/>}
-    <div className="admin-topbar"><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setShowConnection(true)}><span aria-hidden="true" style={{color:connected?'#68e3b6':'#94a3b8'}}>●</span> MYBOX 연결 설정</Button><a href="/" target="_blank" rel="noreferrer">사이트 보기 <ArrowUpRight size={16}/></a></div>
+    <div className="admin-topbar"><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setShowConnection(true)}><span aria-hidden="true" style={{color:connected?'#68e3b6':'#94a3b8'}}>●</span> MYBOX 연결 설정</Button>
+      <StorageManager revision={saved.revision} busy={busy} blocked={dirty||!!pending||conflict||!ready}/>
+      <a href="/" target="_blank" rel="noreferrer">사이트 보기 <ArrowUpRight size={16}/></a></div>
     <div className="admin-savebar"><div><strong aria-live="polite">{uploading?(progress||'영상·사진 처리 중…'):deletions.length?'작품 '+deletions.flat().length+'개 삭제 예정':dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${new Date(saved.updatedAt).toLocaleString('ko-KR')}`:'기존 포트폴리오를 불러왔습니다.'}</small></div>
       {!!deletions.length&&<Button type="button" variant="outline" size="sm" disabled={busy} onClick={undoDeletion}>작품 {deletions.at(-1)?.length}개 삭제 되돌리기</Button>}
       {captureTask.current&&<Button type="button" variant="outline" onClick={()=>captureTask.current?.abort()}>추출 중단</Button>}<Button onClick={save} disabled={busy||!dirty} className="save-button">{saving?<Loader2 className="animate-spin"/>:<Save/>}{saving?'저장 중':'변경 내용 저장'}</Button></div>

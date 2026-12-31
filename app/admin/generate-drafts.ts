@@ -24,7 +24,7 @@ export async function generateDrafts(initial:Snapshot,items:Candidate[],signal:A
     try{
       show('MYBOX 영상 연결 중');
       const needsPhotos=photos&&(!item.existing||(current.data.projects.find(p=>p.id===item.existing)?.images.length??6)<6);
-      const sample=await sampleVideo(item.id,signal,n=>show('장면 추출 '+n+' / 9'),needsPhotos);
+      const sample=await sampleVideo(item.id,signal,n=>show('장면 추출 '+n+' / 6'),needsPhotos);
       sheet=sample.image;
       signal.throwIfAborted();
       show('1차 · 제목과 장면 분석');

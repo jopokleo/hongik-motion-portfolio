@@ -1,3 +1,4 @@
+export const highlightCount=6;
 // A small RGB comparison grid is enough for scene changes, without keeping
 // decoded full-sized frames in memory during local model inference.
 export type Still={time:number;pixels:Uint8ClampedArray;quality:number;blob:Blob};
@@ -27,11 +28,11 @@ export function difference(a:Uint8ClampedArray,b:Uint8ClampedArray){
 
 // Prefer locally identified key moments and sharp shots, then balance visual
 // variety and temporal coverage. Keep the best cover even after time sorting.
-export function chooseHighlights(stills:Still[],keyTimes:number[],limit=6){
+export function chooseHighlights(stills:Still[],keyTimes:number[],limit=highlightCount){
   const selected:Still[]=[];
   const remaining=new Set(stills.filter(s=>s.quality>0));
   const span=Math.max(.1,...stills.map(s=>s.time));
-  while(selected.length<limit&&remaining.size){
+  while(selected.length<Math.min(limit,highlightCount)&&remaining.size){
     let best:Still|undefined,top=-1;
     for(const s of remaining){
       const visual=Math.min(48,...selected.map(p=>difference(p.pixels,s.pixels)));

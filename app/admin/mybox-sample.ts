@@ -1,4 +1,4 @@
-import {difference,frameQuality,type Still} from '@/lib/highlight-selection';
+import {difference,frameQuality,highlightCount,type Still} from '@/lib/highlight-selection';
 import {encodeStill} from './highlights';
 
 // The analysis sheet stays on this PC. Only selected portfolio photos are uploaded.
@@ -38,41 +38,43 @@ export async function sampleVideo(id:string,signal:AbortSignal,progress:(count:n
     const scale=Math.min(448/Math.max(w,h),336/Math.min(w,h),1);
     const width=Math.round(w*scale),height=Math.round(h*scale);
     if(Math.min(width,height)<24)throw Error('영상 해상도가 너무 작습니다.');
-    sheet.width=3*width;sheet.height=3*height;
+    const columns=w>=h?2:3;
+    sheet.width=columns*width;sheet.height=highlightCount/columns*height;
     const ctx=sheet.getContext('2d'),small=probe.getContext('2d',{willReadFrequently:true});
     if(!ctx||!small)throw Error('이 브라우저에서는 장면 추출을 지원하지 않습니다.');
     ctx.imageSmoothingQuality='high';
     const times:number[]=[];
     let useful=0,photoError='';
-    async function examine(time:number){
-      signal.throwIfAborted();
-      const seeked=waitFor(video,'seeked',signal);
-      video.currentTime=time;
-      await seeked;
-      if(video.readyState<2)await waitFor(video,'loadeddata',signal);
-      small!.drawImage(video,0,0,probe.width,probe.height);
-      const pixels=small!.getImageData(0,0,probe.width,probe.height).data;
-      const quality=frameQuality(pixels,probe.width);
-      if(!quality)return false;
-      if(photos&&!photoError&&!stills.some(s=>difference(pixels,s.pixels)<1.2)){
-        try{
-          const blob=await encodeStill(video,frame);
-          stills.push({time:Math.round(video.currentTime*1000)/1000,pixels,quality,blob});
-        }catch(e){photoError=(e as Error).message;}
+    // Probe adjacent positions at low resolution only if a shot is blank or
+    // nearly identical. Encode at most one portfolio photo per time segment.
+    const grids:Uint8ClampedArray[]=[];
+    for(let i=0;i<highlightCount;i++){
+      let found=false;
+      for(const offset of [.5,.77,.23]){
+        signal.throwIfAborted();
+        const seeked=waitFor(video,'seeked',signal);
+        video.currentTime=duration*(i+offset)/highlightCount;
+        await seeked;
+        if(video.readyState<2)await waitFor(video,'loadeddata',signal);
+        small.drawImage(video,0,0,probe.width,probe.height);
+        const pixels=small.getImageData(0,0,probe.width,probe.height).data;
+        const quality=frameQuality(pixels,probe.width);
+        if(!quality)continue;
+        found=true;
+        if(grids.some(grid=>difference(pixels,grid)<1.2))continue;
+        grids.push(pixels);
+        if(photos&&!photoError){
+          try{
+            const blob=await encodeStill(video,frame);
+            stills.push({time:Math.round(video.currentTime*1000)/1000,pixels,quality,blob});
+          }catch(e){photoError=(e as Error).message;}
+        }
+        break;
       }
-      return true;
-    }
-    for(let i=0;i<9;i++){
-      for(const offset of [.5,.73]){
-        if(await examine(duration*(i+offset)/9)){useful++;break;}
-      }
-      ctx.drawImage(video,i%3*width,Math.floor(i/3)*height,width,height);
+      if(found)useful++;
+      ctx.drawImage(video,i%columns*width,Math.floor(i/columns)*height,width,height);
       times.push(Math.round(video.currentTime*1000)/1000);
       progress(i+1);
-    }
-    // Retry between the original shots only for videos with many fades/repeats.
-    if(photos&&!photoError&&stills.length<6&&useful>=2){
-      for(let i=1;i<9&&stills.length<7;i++)await examine(duration*i/9);
     }
     frame.width=frame.height=1;
     if(useful<2)throw Error('화면이 대부분 비어 있어 소개를 작성하지 않았습니다.');

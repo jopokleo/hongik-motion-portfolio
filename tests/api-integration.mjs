@@ -293,6 +293,66 @@ try {
   assert.equal((await putDraft(updated)).status,200);
   assert.equal((await get(preview,conditional)).status,404);
   assert.equal((await get(preview)).status,404);
+  // Storage inventory and removal must account for private references, age,
+  // aborted edits, and *both* the binary chunks and the media rows.
+  const storage='/api/admin/storage';
+  const report=async()=>{const r=await get(storage+'?files=1',{headers:owner});assert.equal(r.status,200);return r.json();};
+  const mediaId=path=>path.slice('/media/'.length);
+  const cleanup=(revision,paths,headers=write)=>get(storage,{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+    body:JSON.stringify({revision,ids:paths.map(mediaId)})});
+  const inspect=async path=>{
+    const row=await db.prepare('SELECT (SELECT COUNT(*) FROM portfolio_media WHERE id=?) AS files, (SELECT COUNT(*) FROM portfolio_image_chunks WHERE media_id=?) AS chunks')
+      .bind(mediaId(path),mediaId(path)).first();
+    return [row.files,row.chunks];
+  };
+  assert.equal((await get(storage)).status,401);
+  const fresh=await report();
+  assert.ok(fresh.protected.bytes>=large.length+jpeg.length);
+  assert(!fresh.files.some(m=>[uploaded,src,preview].includes('/media/'+m.id)));
+  assert.equal((await cleanup(fresh.revision,[src],{origin,'X-Portfolio-Editor':'1'})).status,401);
+  assert.equal((await cleanup(fresh.revision,[src],{...write,origin:'https://other.example'})).status,403);
+  assert.equal((await cleanup(fresh.revision,[src])).status,409);
+  assert.equal((await cleanup(fresh.revision,[src,src])).status,400);
+  assert.equal((await cleanup(fresh.revision,['/media/../../x.jpg'])).status,400);
+  assert.deepEqual(await inspect(src),[1,256]);
+  const age=async path=>db.prepare("UPDATE portfolio_media SET created_at='2024-01-01T00:00:00.000Z' WHERE id=?").bind(mediaId(path)).run();
+  for(const path of [uploaded,src,preview])await age(path);
+  const initialUsage=await report();
+  assert(initialUsage.files.some(m=>m.id===mediaId(uploaded)));
+  assert(initialUsage.files.some(m=>m.id===mediaId(src)));
+  assert(!initialUsage.files.some(m=>m.id===mediaId(preview)));
+  assert.equal(initialUsage.used.bytes+initialUsage.protected.bytes+initialUsage.unused.bytes,initialUsage.total.bytes);
+  assert.deepEqual(await inspect(uploaded),[1,9]);
+  assert.equal((await cleanup(fresh.revision,[src,preview])).status,409);
+  assert.deepEqual(await inspect(src),[1,256]);
+  const active=await (await get('/api/admin/content',{headers:owner})).json();
+  active.data.projects.push({id:'cleanup-test',published:true,cover:uploaded,thumbnail:preview,images:[{src:uploaded,alt:'',caption:''}]});
+  const attached=await putDraft(active);assert.equal(attached.status,200);
+  const linked=await attached.json();
+  assert.equal((await cleanup(fresh.revision,[src])).status,409);
+  assert.equal((await cleanup(linked.revision,[uploaded])).status,409);
+  const stale=structuredClone(linked);
+  linked.data.projects=linked.data.projects.filter(p=>p.id!=='cleanup-test');
+  const missing=structuredClone(linked);missing.data.projects[0].cover='/media/no-upload.jpg';
+  assert.equal((await putDraft(missing)).status,422);
+  assert.deepEqual(await inspect(uploaded),[1,9]);
+  const gone=await putDraft(linked);assert.equal(gone.status,200);
+  const afterDelete=await gone.json();
+  assert.deepEqual(afterDelete.removedMedia,{count:1,bytes:large.byteLength});
+  assert.deepEqual(await inspect(uploaded),[0,0]);
+  assert.deepEqual(await inspect(preview),[1,1]); // private project thumbnail
+  assert.equal((await putDraft(stale)).status,409);
+  assert.equal((await get('/api/admin'+uploaded,{headers:owner})).status,404);
+  const swept=await cleanup(afterDelete.revision,[src]);
+  assert.equal(swept.status,200);
+  assert.deepEqual(await swept.json(),{count:1,bytes:jpeg.length});
+  assert.deepEqual(await inspect(src),[0,0]);
+  assert.deepEqual(await inspect(preview),[1,1]);
+  const again=await report();
+  assert.equal(again.total.bytes,initialUsage.total.bytes-large.length-jpeg.length);
+  assert.equal(again.unused.bytes,initialUsage.unused.bytes-large.length-jpeg.length);
+  assert.equal((await cleanup(afterDelete.revision,[src])).status,409);
+  console.log('Media inventory, shared private references, stale writes, and physical image cleanup passed');
   assert.equal((await get('/auth/github/logout',{method:'POST',headers:{...owner,origin}})).status,303);
   assert.equal((await get('/api/admin/content',{headers:owner})).status,401);
   console.log('페이지, 공개 API, 관리자 접근 제어 및 지정한 백업의 상세 페이지·이미지 검증 완료');
