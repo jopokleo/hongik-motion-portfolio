@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {groupIssue} from './work-groups.ts';
+import {themeSchema} from './site-theme.ts';
 
 export const safeId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(90);
 const adminGroupSchema=z.object({id:safeId,name:z.string().trim().min(1).max(40),parentId:safeId.nullable()});
@@ -34,6 +35,7 @@ export const projectSchema = z.object({
   images:z.array(z.object({src:localImage,alt:text(500),caption:text(1000)})).max(40).default([]),
 });
 export const profileSchema = z.object({
+  theme:themeSchema.optional(),
   phone:z.string().trim().max(40).refine(v=>!v||(/^\+?[0-9() .-]+$/.test(v)&&v.replace(/\D/g,'').length>=7),'전화번호를 숫자와 하이픈으로 입력해 주세요.').default(''),
   careerDetails:text(30000).default(''),
   heroEyebrow:text(120).default('MOTION DESIGN & 3D VISUALS'),

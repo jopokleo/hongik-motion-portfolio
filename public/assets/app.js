@@ -72,7 +72,7 @@
     const heroButton = document.querySelector('#hero-play-link');
     heroButton.innerHTML = `<span class="showreel-icon" aria-hidden="true">▶</span><span>${esc(profile.heroButtonLabel)}</span>`;
     heroButton.hidden = !profile.heroButtonLabel.trim();
-    const videoId = youtubeId(profile.heroYoutubeUrl);
+    const videoId = window.frameElement?.hasAttribute('data-theme-preview') ? '' : youtubeId(profile.heroYoutubeUrl);
     const videoSection = document.querySelector('#hero-video');
     if (videoId && videoSection) {
       const params = new URLSearchParams({autoplay:matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1',mute:'0',enablejsapi:'1',origin:location.origin,loop:'1',playlist:videoId,playsinline:'1',controls:'1',rel:'0',hl:'ko'});

@@ -1,0 +1,54 @@
+/* This sheet is shared by server-rendered pages and the isolated admin preview. */
+html:root,html:root body{background:var(--bg);color:var(--text)}
+html:root ::selection{background:var(--accent);color:var(--on-accent)}
+html:root #site-header{background:var(--bg);border-color:var(--line)}
+html:root :is(.brand-name,.hero h1,.desktop-nav a:hover,.desktop-nav a[aria-current],.home-tools li,.career-text,.contact-phone){color:var(--text)}
+html:root :is(.desktop-nav a,.draft-label,.hero-description,.hero-disciplines,.filter-button,.hero-video-caption,.phone-label){color:var(--muted)}
+html:root .desktop-nav a[aria-current]::after{background:var(--accent);box-shadow:none}
+html:root :is(.mobile-nav,.header-contact,.contact-pill,.career-panel,.project-sample-notice){
+  background:var(--surface);border-color:var(--line);color:var(--text)
+}
+html:root :is(.header-contact,.contact-pill,.menu-toggle){border-color:var(--edge)}
+html:root :is(.header-contact,.contact-pill,.filter-button):hover{background:var(--hover);border-color:var(--accent);box-shadow:none;color:var(--text)}
+html:root :is(.hero-copy .eyebrow,.hero-video-caption>span,.hero-video-caption a,.text-link,.email-link,.career-toggle){
+  color:var(--accent);border-color:var(--accent)
+}
+html:root :is(.text-link,.quiet-link,.email-link,.career-toggle,.footer-email):hover{color:var(--accent-end);border-color:currentColor}
+html:root .hero h1 span{color:var(--accent);background-image:var(--key-gradient)}
+html:root :is(.showreel-link,.solid-link,.play-circle,.board .board-primary,.card-link:hover .card-arrow){
+  background:var(--key-gradient);color:var(--on-accent);border-color:transparent;box-shadow:none
+}
+html:root :is(.showreel-link,.solid-link,.board .board-primary):hover{filter:none;box-shadow:0 4px 18px color-mix(in srgb,var(--accent) 20%,transparent)}
+html:root .showreel-link .showreel-icon,html:root .showreel-link:hover .showreel-icon{
+  background:var(--on-accent);color:var(--accent);border-color:transparent
+}
+html:root .filter-button[aria-pressed=true],html:root .skip-link{
+  background:var(--accent);color:var(--on-accent);border-color:var(--accent);box-shadow:none
+}
+html:root :is(.section-heading,.footer-bottom,.home-about-column,.home-tools li){border-color:var(--line)}
+html:root .hero-video-player{outline-color:var(--line);box-shadow:0 12px 34px #0002;background:#090909}
+html:root .footer-admin-entry{color:var(--muted);opacity:1}
+html:root .footer-admin-entry:is(:hover,:focus-visible){background:var(--hover);color:var(--text)}
+/* Photo and video captions always sit on a dark overlay, even in light themes. */
+html:root .card-link{background:#161616;border-color:var(--line);box-shadow:0 4px 14px #0001}
+html:root .card-link:hover{border-color:var(--accent);box-shadow:0 6px 22px #0002}
+html:root .card-image{background:#181818}
+html:root .card-image::after{background:linear-gradient(180deg,transparent 20%,#0003 48%,#000e 100%)}
+html:root :is(.card-meta,.work-card p,.hero-frame,.video-placeholder-caption,.video-placeholder-caption>span){color:#fff}
+html:root :is(.card-arrow,.sample-badge){background:#111b;color:white;border-color:#fff6}
+html:root .video-placeholder-caption>span{border-color:#fff8}
+html:root :is(.board-intro p:last-child,.board-summary span,.board-row,.board-row svg,.board-empty,.board-help,#inquiry-detail small,#close-inquiry){
+  color:var(--muted)
+}
+html:root :is(.board-row strong,.board-empty strong,#inquiry-detail p){color:var(--text)}
+html:root .board-row.board-head,html:root .board button.board-row{border-color:var(--line)}
+html:root .board-row.board-head{background:var(--surface);color:var(--muted)}
+html:root .board button.board-row:hover{background:var(--hover)}
+html:root :is(.board-state,.board-success,.board-reply){background:var(--hover);color:var(--text)}
+html:root .board-state.answered{background:var(--surface);color:var(--success)}
+html:root #inquiry-modal{background:var(--surface);color:var(--text);border-color:var(--line);box-shadow:0 24px 68px #0004}
+html:root #inquiry-modal :is(input,select,textarea){background:var(--bg);color:var(--text);border-color:var(--edge)}
+html:root #inquiry-modal :is(input,textarea)::placeholder{color:var(--muted)}
+html:root #inquiry-modal :is(input,select,textarea):focus{outline-color:var(--accent)}
+html:root #inquiry-feedback{color:var(--danger)}
+@media(forced-colors:active){html:root .hero h1 span{background:none;-webkit-text-fill-color:CanvasText}}

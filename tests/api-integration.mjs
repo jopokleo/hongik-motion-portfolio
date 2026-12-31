@@ -237,6 +237,12 @@ try {
   assert.equal((await get(src)).status,404);
   const restored=await get('/api/admin'+src,{headers:owner}); assert.equal(restored.status,200); assert.deepEqual(new Uint8Array(await restored.arrayBuffer()),jpeg);
   snapshot.data.profile.bio='local restore QA';
+  const colors={bg:'#ffffff',surface:'#f3f3f3',text:'#101010',muted:'#555555',accent:'#000000',end:'#363636'};
+  const colorSave=(theme,headers=write)=>get('/api/admin/content',{method:'PUT',headers:{...headers,'Content-Type':'application/json'},
+    body:JSON.stringify({...snapshot,data:{...snapshot.data,profile:{...snapshot.data.profile,theme}}})});
+  assert.equal((await colorSave(colors,{origin,'X-Portfolio-Editor':'1'})).status,401);
+  assert.equal((await colorSave({...colors,bg:'</style><script>'})).status,400);
+  snapshot.data.profile.theme=colors;
   const saved=await get('/api/admin/content',{method:'PUT',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify(snapshot)});
   assert.equal(saved.status,200);
   const draft=await saved.json();
@@ -265,6 +271,16 @@ try {
   assert.ok(!(await (await get('/api/portfolio')).text()).includes('private-shot'));
   assert.ok(!(await (await get('/api/portfolio')).text()).includes('batch-private'));
   const reloaded=await (await get('/api/admin/content',{headers:owner})).json();
+  assert.deepEqual(reloaded.data.profile.theme,colors);
+  assert.deepEqual((await (await get('/api/portfolio')).json()).profile.theme,colors);
+  for(const path of ['/','/gallery','/work/empty-work-test','/about','/inquiries']){
+    const page=await get(path);
+    assert.equal(page.status,200);
+    const html=await page.text();
+    assert.match(html,/<style id="portfolio-theme">html:root\{color-scheme:light;--bg:#ffffff;/,path);
+    assert.ok(html.includes('--accent-end:#363636'),path);
+  }
+  assert(!(await (await get('/admin',{headers:owner})).text()).includes('<style id="portfolio-theme">'));
   assert.equal(reloaded.data.projects.find(p=>p.id==='long-address').youtubeUrl,longViewer);
   const publicLong=(await (await get('/api/portfolio')).json()).projects.find(p=>p.id==='long-address');
   assert.equal(publicLong.youtubeUrl,'');assert.equal(publicLong.myboxPlayback,true);

@@ -5,6 +5,24 @@ import {readFileSync} from 'node:fs';
 import {portfolioSchema,publicPortfolio,imageRefs,youtubeId,sniffImage} from '../lib/domain.ts';
 import {readPortfolio,savePortfolio,pinOwner,isPublicMedia,MissingMediaError} from '../lib/repository.ts';
 import {validWriteOrigin} from '../lib/auth-policy.ts';
+import {palettes,themeSchema,lowContrast,adjustContrast,contrast} from '../lib/site-theme.ts';
+
+test('site presets have readable foregrounds and only accept six validated HEX colors',()=>{
+  assert.ok(palettes.length>=5);
+  assert.equal(contrast('#000000','#ffffff'),21);
+  for(const {name,colors} of palettes){
+    assert.deepEqual(themeSchema.parse(colors),colors);
+    assert.deepEqual(lowContrast(colors),[],name);
+    const weak={...colors,text:colors.bg,muted:colors.surface,accent:colors.bg};
+    assert.ok(lowContrast(weak).includes('text'));
+    const fixed=adjustContrast(weak);
+    assert.equal(fixed.bg,colors.bg);
+    assert.deepEqual(lowContrast(fixed),[]);
+  }
+  for(const bg of ['#fff','white','#123456;','</style>','#000000\n','url(/media/example)']){
+    assert.equal(themeSchema.safeParse({...palettes[0].colors,bg}).success,false);
+  }
+});
 
 test('career details preserve multiline text on save and public read',async()=>{
   const db=makeDb();

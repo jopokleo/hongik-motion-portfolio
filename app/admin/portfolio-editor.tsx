@@ -24,6 +24,7 @@ import {cleanVideoAddress,videoAddressLimit,myboxVideo,portfolioSchema,type Port
 import MigrationBackup from './migration-backup';
 import StorageManager from './storage-manager';
 import InquiryInbox from './inquiry-inbox';
+import ThemeEditor from './theme-editor';
 import {planMediaChange,fileSize,type MediaUsage} from '@/lib/media-references';
 import {makeDrafts,type BatchProps,type Candidate} from '@/lib/mybox-batch';
 import {generateDrafts,SaveError} from './generate-drafts';
@@ -50,6 +51,12 @@ function VideoAddress({id,value,placeholder,onValue}:{id:string;value:string;pla
   </>;
 }
 
+// Render the same Korean time during SSR and hydration, regardless of system locale.
+function savedTime(value:string){
+  const time=Date.parse(value);
+  if(!Number.isFinite(time))return '시간 정보 없음';
+  return new Date(time+9*60*60*1000).toISOString().slice(0,19).replace('T',' ')+' (한국 시간)';
+}
 type Snapshot={data:Portfolio;revision:number;updatedAt:string|null;removedMedia?:MediaUsage};
 type Confirm={title:string;body:string;label?:string;action:()=>void};
 const remoteUrl=(path:string)=>path.startsWith('/media/')?'/api/admin'+path:path.startsWith('/')?path:`/${path}`;
@@ -325,13 +332,17 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     <div className="admin-topbar"><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setShowConnection(true)}><span aria-hidden="true" style={{color:connected?'#68e3b6':'#94a3b8'}}>●</span> MYBOX 연결 설정</Button>
       <StorageManager revision={saved.revision} busy={busy} blocked={dirty||!!pending||conflict||!ready}/>
       <a href="/" target="_blank" rel="noreferrer">사이트 보기 <ArrowUpRight size={16}/></a></div>
-    <div className="admin-savebar"><div><strong aria-live="polite">{uploading?(progress||'영상·사진 처리 중…'):deletions.length?'작품 '+deletions.flat().length+'개 삭제 예정':replying?'문의 처리 중…':replyDirty?'문의 게시판에서 답변을 저장해 주세요':dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${new Date(saved.updatedAt).toLocaleString('ko-KR')}`:'기존 포트폴리오를 불러왔습니다.'}</small></div>
+    <div className="admin-savebar"><div><strong aria-live="polite">{uploading?(progress||'영상·사진 처리 중…'):deletions.length?'작품 '+deletions.flat().length+'개 삭제 예정':replying?'문의 처리 중…':replyDirty?'문의 게시판에서 답변을 저장해 주세요':dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${savedTime(saved.updatedAt)}`:'기존 포트폴리오를 불러왔습니다.'}</small></div>
       {!!deletions.length&&<Button type="button" variant="outline" size="sm" disabled={busy} onClick={undoDeletion}>작품 {deletions.at(-1)?.length}개 삭제 되돌리기</Button>}
       {captureTask.current&&<Button type="button" variant="outline" onClick={()=>captureTask.current?.abort()}>추출 중단</Button>}<Button onClick={save} disabled={busy||!dirty} className="save-button">{saving?<Loader2 className="animate-spin"/>:<Save/>}{saving?'저장 중':'변경 내용 저장'}</Button></div>
     {restored&&dirty&&<div className="admin-error" role="status">이 탭에서 저장하지 않은 내용을 복구했습니다. <Button disabled={busy} variant="outline" onClick={()=>setConfirm({title:'복구한 내용을 버릴까요?',body:'마지막으로 저장한 상태로 돌아갑니다.',action:()=>{setDraft(saved.data);setFilter(allWorks);setDeletions([]);setSelected(saved.data.projects[0]?.id||null);setRestored(false);setPending(null);}})}>저장본으로 돌아가기</Button></div>}
     {pending&&<div className="admin-error"><p>{draft.projects.find(p=>p.id===pending.id)?.title||'새 작품'} · 완료한 사진 {pending.index}장 / 전체 {pending.files.length}장</p><Button disabled={busy} onClick={()=>void runBatch(pending)}>중단된 사진부터 재시도</Button> <Button disabled={busy} variant="ghost" onClick={()=>{setPending(null);setError('');}}>남은 전송 취소</Button></div>}
     {error&&<div className="admin-error" role="alert"><p>{error}</p>{conflict&&<Button variant="outline" disabled={busy} onClick={()=>setConfirm({title:'최신 내용으로 다시 불러올까요?',body:'현재 저장하지 않은 입력은 사라집니다. 필요한 내용을 먼저 복사해 두세요.',action:()=>void reload()})}>최신 내용 불러오기</Button>}</div>}
-    <Tabs value={tab} onValueChange={v=>{if(!busy&&(!replyDirty||window.confirm('작성 중인 답변을 버리고 이동할까요?')))setTab(v);}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger><TabsTrigger value="inquiries">문의 게시판</TabsTrigger></TabsList>
+    <Tabs value={tab} onValueChange={v=>{if(!busy&&(!replyDirty||window.confirm('작성 중인 답변을 버리고 이동할까요?')))setTab(v);}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="colors">색상 설정</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger><TabsTrigger value="inquiries">문의 게시판</TabsTrigger></TabsList>
+      <TabsContent value="colors">
+        <ThemeEditor theme={draft.profile.theme} saved={saved.data.profile.theme} disabled={busy}
+          projectId={saved.data.projects.find(p=>p.published)?.id} onChange={theme=>updateProfile({theme})}/>
+      </TabsContent>
       <TabsContent value="inquiries"><InquiryInbox disabled={busy} onBusy={setReplying} onEditing={setReplyDirty}/></TabsContent>
       <TabsContent value="import">
         <VideoImporter batch={{projects:draft.projects,blocked:busy||dirty||!!pending||conflict||!ready,submit:addFolder,writeDrafts,review:reviewDraft}} storageKey={draftKey+':video'} remember={remember} categories={categories}
@@ -388,7 +399,7 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
             <Field label="상단 작은 제목" id="hero-eyebrow" hint="예: MOTION DESIGN & 3D VISUALS · 비우면 숨겨집니다."><Input id="hero-eyebrow" maxLength={120} value={draft.profile.heroEyebrow} onChange={e=>updateProfile({heroEyebrow:e.target.value})}/></Field>
             <div className="field-columns">
               <Field label="큰 제목 첫째 줄" id="hero-first"><Input id="hero-first" maxLength={40} value={draft.profile.heroTitle1} onChange={e=>updateProfile({heroTitle1:e.target.value})}/></Field>
-              <Field label="큰 제목 둘째 줄" id="hero-second" hint="파랑·보라 그라데이션으로 표시됩니다."><Input id="hero-second" maxLength={40} value={draft.profile.heroTitle2} onChange={e=>updateProfile({heroTitle2:e.target.value})}/></Field>
+              <Field label="큰 제목 둘째 줄" id="hero-second" hint="색상 설정에서 선택한 강조색으로 표시됩니다."><Input id="hero-second" maxLength={40} value={draft.profile.heroTitle2} onChange={e=>updateProfile({heroTitle2:e.target.value})}/></Field>
             </div>
             <Field label="메인 소개 문구" id="hero-description" hint="줄바꿈도 홈페이지에 그대로 반영됩니다."><Textarea id="hero-description" rows={4} maxLength={500} value={draft.profile.heroDescription} onChange={e=>updateProfile({heroDescription:e.target.value})}/></Field>
             <div className="editor-section"><h3>대표 영상 버튼</h3>

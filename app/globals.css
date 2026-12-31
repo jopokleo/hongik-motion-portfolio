@@ -497,3 +497,51 @@ button[aria-checked=true]>.wl-check,button[aria-checked=mixed]>.wl-check {backgr
   .inbox-title{grid-template-columns:58px minmax(0,1fr) auto;gap:7px}
   .inbox-detail{padding:14px}
 }
+
+/* Portfolio color settings */
+.theme-editor .editor-title,.theme-bar,.theme-actions,.theme-devices,.theme-pages,.theme-warning{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.theme-editor .editor-title,.theme-bar,.theme-warning{justify-content:space-between}
+.theme-editor .panel-description{margin:15px 0 24px}
+.theme-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:clamp(20px,3vw,48px);align-items:start}
+.theme-layout fieldset{border:0;margin:0;padding:0;min-width:0}
+.theme-bar h3{font-size:16px;color:#e4eeff;font-weight:600}
+.theme-bar>span,.theme-caption,.theme-view p{font-size:13px;color:#a9bcda;line-height:1.6}
+.theme-options,.theme-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:15px 0 25px}
+.theme-options button{cursor:pointer;text-align:left;overflow:hidden;border:1px solid #344763;background:#0b1526;color:#c6d4ec;border-radius:10px;padding:4px;font-size:13px;font-weight:500}
+.theme-options button:hover{border-color:#7894bd}
+.theme-options button[aria-pressed=true]{background:#1e3455;border-color:#a9caff;box-shadow:0 0 0 1px #a9caff;color:white}
+.theme-options button>span:last-child{display:block;padding:7px 5px 4px;line-height:1.5}
+.theme-swatch{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:9px 10px 11px;border-radius:6px}
+.theme-swatch strong{font-size:24px;line-height:1.35;letter-spacing:-1px}
+.theme-swatch span{grid-column:1/-1;display:flex;overflow:hidden;border-radius:4px;outline:1px solid #80808038}
+.theme-swatch i{flex:1;height:12px}
+.theme-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.theme-field>span{display:block;font-size:13px;color:#cbd9f1;margin-bottom:5px}
+.theme-field>div{display:flex;gap:9px;align-items:center;padding:6px 9px;border:1px solid #334866;border-radius:8px;background:#0b1423}
+.theme-field>div:focus-within{border-color:#95bbff}
+.theme-field input{padding:0;border:0;outline:0;background:transparent}
+.theme-field input[type=color]{width:30px;height:30px;flex-shrink:0;cursor:pointer;border-radius:6px;overflow:hidden}
+.theme-field input::-webkit-color-swatch-wrapper{padding:0}
+.theme-field input::-webkit-color-swatch{border:1px solid #ffffff3b;border-radius:6px}
+.theme-field input[type=text]{font:14px/1.4 ui-monospace,monospace;min-width:0;width:100%;text-transform:uppercase;color:#dfeaff}
+.theme-warning{background:#352821;border:1px solid #624333;padding:12px 14px;border-radius:9px;margin-top:12px}
+.theme-warning,.theme-field small{font-size:13px;color:#ffd99e}
+.theme-view{min-width:0}
+.theme-pages{gap:4px;margin:12px 0}
+.theme-pages button,.theme-devices button{border-radius:7px;color:#adc0de;cursor:pointer;font-size:13px;padding:6px 12px;border:1px solid transparent}
+.theme-devices button{padding:7px}
+.theme-pages button[aria-pressed=true],.theme-devices button[aria-pressed=true]{color:#e9f3ff;background:#223857;border-color:#42638c}
+.theme-stage{position:relative;display:grid;place-items:center;background:#070f1d;border-radius:10px;overflow:hidden;outline:1px solid #344967}
+.theme-stage>span{position:absolute;font-size:13px;color:#adc0de}
+.theme-stage iframe{display:block;position:absolute;inset:0;max-width:none;border:0;transform-origin:top left;pointer-events:none}
+.theme-view p{margin-top:12px}
+@media(max-width:1120px){.theme-layout{grid-template-columns:minmax(0,1fr)}.theme-view{width:100%}.theme-editor .editor-title{gap:15px}}
+@media(max-width:640px){
+ .theme-options,.theme-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .theme-field>div{padding:6px;gap:5px}
+ .theme-field input[type=color]{width:25px;height:25px}
+ .theme-field input[type=text]{font-size:13px}
+ .theme-pages button{padding:5px 8px}
+ .theme-bar>span{font-size:12px}
+ .theme-actions button{font-size:12px;padding-inline:8px}
+}
