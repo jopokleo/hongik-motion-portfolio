@@ -466,3 +466,12 @@ body{min-height:100vh;background:radial-gradient(ellipse 95% 800px at 78% 0,rgba
 .footer-email{margin-right:auto;font-size:14px;overflow-wrap:anywhere;color:inherit}.footer-email:hover{color:#c8dbff}.contact-phone{display:flex;align-items:baseline;gap:10px;width:fit-content;max-width:100%;margin-top:14px;color:#c6d7f5;font-size:16px;overflow-wrap:anywhere}.contact-phone:hover{text-decoration:underline}.phone-label{font-size:14px;color:var(--muted);flex-shrink:0}#contact-content>.contact-phone{font-size:clamp(1.15rem,2.5vw,1.6rem);margin-top:22px}.footer-bottom>span:first-child{font-size:14px}@media(max-width:600px){.footer-bottom>.footer-email{flex-basis:100%;margin-right:0}}
 
 @media(max-width:600px){.project-stills{grid-template-columns:minmax(0,1fr);gap:20px}}
+
+@media(max-width:960px){
+  .site-header .header-contact{display:none}
+  .site-header .desktop-nav{gap:22px}
+}
+@media(max-width:700px){
+  .site-header .desktop-nav{display:none}
+  .site-header .menu-toggle{display:block}
+}

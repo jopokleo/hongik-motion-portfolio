@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b14"><meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="영상 제작, 모션그래픽, 3D 시각화와 협업 문의를 남겨 주세요.">
+  <title>문의 게시판 — HONGIK KIM</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/inquiries.css">
+</head>
+<body data-page="inquiries">
+  <a class="skip-link" href="#main">본문 바로가기</a><div id="site-header"></div>
+  <main id="main" class="page-shell board">
+    <header class="board-intro">
+      <div><p class="eyebrow">PROJECT INQUIRIES</p>
+        <h1>문의 게시판<span class="accent">.</span></h1>
+        <p>영상 제작부터 3D 시각화까지, 준비 중인 프로젝트에 대해 알려 주세요.</p>
+      </div>
+      <button type="button" id="new-inquiry" class="board-primary">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l5-1L21 7a2.8 2.8 0 0 0-4-4L5 15z"/></svg>문의 작성
+      </button>
+    </header>
+    <section aria-label="문의 목록">
+      <div class="board-summary"><strong id="board-total">전체 문의</strong>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></svg>제목과 내용, 답변은 작성자와 관리자만 볼 수 있습니다.</span>
+      </div>
+      <div class="board-row board-head" aria-hidden="true"><span>번호</span><span>문의 유형</span><span>접수일</span><span>상태</span></div>
+      <div id="board-list" aria-live="polite"><p class="board-empty">문의를 불러오는 중입니다.</p></div>
+      <div class="board-paging" hidden>
+        <button id="prev-page" type="button">이전</button><span id="board-page"></span><button id="next-page" type="button">다음</button>
+      </div>
+    </section>
+    <noscript>문의를 작성하려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+    <dialog id="inquiry-modal" aria-labelledby="board-heading">
+      <header><h2 id="board-heading"></h2><button type="button" id="close-inquiry" aria-label="닫기">×</button></header>
+      <form id="create-inquiry" method="dialog" hidden autocomplete="off">
+        <p class="board-help">목록에는 번호, 문의 유형, 접수일과 답변 상태만 표시됩니다.</p>
+        <div class="board-pair">
+          <label>문의 유형<select name="topic"><option>영상 제작</option><option>모션그래픽</option><option>3D 시각화</option><option>협업</option><option>기타</option></select></label>
+          <label>작성자<input name="author" required maxlength="40" placeholder="이름 또는 업체명"></label>
+        </div>
+        <label>이메일 (선택)<input name="contact" type="email" maxlength="254" placeholder="연락받을 이메일"></label>
+        <label>제목<input name="title" required maxlength="100" placeholder="어떤 작업이 필요하신가요?"></label>
+        <label>문의 내용<textarea rows="5" name="message" required maxlength="3000" placeholder="제작 목적, 영상 길이, 희망 일정이나 예산을 알려 주시면 답변에 도움이 됩니다."></textarea></label>
+        <label>글 비밀번호<input name="password" required type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="8자 이상 입력해 주세요"></label>
+        <input type="text" name="website" tabindex="-1" aria-hidden="true" hidden autocomplete="off">
+        <p class="board-help">답변은 이 게시판에서 확인합니다. 문의 번호와 비밀번호를 기억해 주세요. 비밀번호는 찾을 수 없습니다.</p>
+        <button class="board-primary" type="submit">비공개 문의 등록</button>
+      </form>
+      <form id="unlock-inquiry" method="dialog" hidden autocomplete="off">
+        <p class="board-help">작성할 때 정한 비밀번호를 입력하면 문의 내용과 답변을 볼 수 있습니다.</p>
+        <label>글 비밀번호<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="off"></label>
+        <button class="board-primary" type="submit">문의 확인</button>
+      </form>
+      <div id="inquiry-detail" hidden></div>
+      <p id="inquiry-feedback" role="alert" hidden></p>
+    </dialog>
+  </main>
+  <div id="site-footer"></div><script src="/assets/app.js" defer></script><script src="/assets/inquiries.js" defer></script>
+</body>
+</html>

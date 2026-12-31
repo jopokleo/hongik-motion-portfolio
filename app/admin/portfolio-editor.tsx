@@ -23,6 +23,7 @@ import {cleanVideoAddress,videoAddressLimit,myboxVideo,portfolioSchema,type Port
 
 import MigrationBackup from './migration-backup';
 import StorageManager from './storage-manager';
+import InquiryInbox from './inquiry-inbox';
 import {planMediaChange,fileSize,type MediaUsage} from '@/lib/media-references';
 import {makeDrafts,type BatchProps,type Candidate} from '@/lib/mybox-batch';
 import {generateDrafts,SaveError} from './generate-drafts';
@@ -61,7 +62,8 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
   const [saving,setSaving]=useState(false);const [uploading,setUploading]=useState(false);const [error,setError]=useState('');
   const [conflict,setConflict]=useState(false);const [confirm,setConfirm]=useState<Confirm|null>(null);
   const [newCategory,setNewCategory]=useState('');const [newParent,setNewParent]=useState('root');
-  const dirty=JSON.stringify(draft)!==JSON.stringify(saved.data);const busy=saving||uploading;
+  const [replying,setReplying]=useState(false),[replyDirty,setReplyDirty]=useState(false);
+  const dirty=JSON.stringify(draft)!==JSON.stringify(saved.data);const busy=saving||uploading||replying;
   const [optimize,setOptimize]=useState(false);
   const [progress,setProgress]=useState('');
   type Batch={files:File[];kind:'cover'|'gallery';id:string;index:number;optimize:boolean;prepared?:File};
@@ -201,7 +203,7 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
       body:'내 PC에서 장면을 골라 최대 '+n+'장을 사이트에 업로드합니다. 기존 사진과 글은 유지하고 대표 이미지가 없으면 한 장을 지정합니다. 결과를 확인한 뒤 변경 내용을 저장해 주세요.',
       action:()=>{clear();void fillImages(works);}});
   }
-  useEffect(()=>{const fn=(event:BeforeUnloadEvent)=>{if(dirty||uploading){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',fn);return()=>window.removeEventListener('beforeunload',fn);},[dirty,uploading]);
+  useEffect(()=>{const fn=(event:BeforeUnloadEvent)=>{if(dirty||uploading||replyDirty||replying){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',fn);return()=>window.removeEventListener('beforeunload',fn);},[dirty,uploading,replyDirty,replying]);
   function updateProject(id:string,update:Partial<Project>|((p:Project)=>Project)){setDraft(prev=>({...prev,projects:prev.projects.map(p=>p.id===id?(typeof update==='function'?update(p):{...p,...update}):p)}));}
   function updateProfile(update:Partial<Profile>){setDraft(prev=>({...prev,profile:{...prev.profile,...update}}));}
   async function save(){
@@ -323,13 +325,14 @@ export default function AdminEditor({initial,email,signOutUrl,sourceConfigured,c
     <div className="admin-topbar"><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setShowConnection(true)}><span aria-hidden="true" style={{color:connected?'#68e3b6':'#94a3b8'}}>●</span> MYBOX 연결 설정</Button>
       <StorageManager revision={saved.revision} busy={busy} blocked={dirty||!!pending||conflict||!ready}/>
       <a href="/" target="_blank" rel="noreferrer">사이트 보기 <ArrowUpRight size={16}/></a></div>
-    <div className="admin-savebar"><div><strong aria-live="polite">{uploading?(progress||'영상·사진 처리 중…'):deletions.length?'작품 '+deletions.flat().length+'개 삭제 예정':dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${new Date(saved.updatedAt).toLocaleString('ko-KR')}`:'기존 포트폴리오를 불러왔습니다.'}</small></div>
+    <div className="admin-savebar"><div><strong aria-live="polite">{uploading?(progress||'영상·사진 처리 중…'):deletions.length?'작품 '+deletions.flat().length+'개 삭제 예정':replying?'문의 처리 중…':replyDirty?'문의 게시판에서 답변을 저장해 주세요':dirty?'저장하지 않은 변경 사항이 있어요':'모든 변경 사항이 저장되어 있어요'}</strong><small>{saved.updatedAt?`마지막 저장 ${new Date(saved.updatedAt).toLocaleString('ko-KR')}`:'기존 포트폴리오를 불러왔습니다.'}</small></div>
       {!!deletions.length&&<Button type="button" variant="outline" size="sm" disabled={busy} onClick={undoDeletion}>작품 {deletions.at(-1)?.length}개 삭제 되돌리기</Button>}
       {captureTask.current&&<Button type="button" variant="outline" onClick={()=>captureTask.current?.abort()}>추출 중단</Button>}<Button onClick={save} disabled={busy||!dirty} className="save-button">{saving?<Loader2 className="animate-spin"/>:<Save/>}{saving?'저장 중':'변경 내용 저장'}</Button></div>
     {restored&&dirty&&<div className="admin-error" role="status">이 탭에서 저장하지 않은 내용을 복구했습니다. <Button disabled={busy} variant="outline" onClick={()=>setConfirm({title:'복구한 내용을 버릴까요?',body:'마지막으로 저장한 상태로 돌아갑니다.',action:()=>{setDraft(saved.data);setFilter(allWorks);setDeletions([]);setSelected(saved.data.projects[0]?.id||null);setRestored(false);setPending(null);}})}>저장본으로 돌아가기</Button></div>}
     {pending&&<div className="admin-error"><p>{draft.projects.find(p=>p.id===pending.id)?.title||'새 작품'} · 완료한 사진 {pending.index}장 / 전체 {pending.files.length}장</p><Button disabled={busy} onClick={()=>void runBatch(pending)}>중단된 사진부터 재시도</Button> <Button disabled={busy} variant="ghost" onClick={()=>{setPending(null);setError('');}}>남은 전송 취소</Button></div>}
     {error&&<div className="admin-error" role="alert"><p>{error}</p>{conflict&&<Button variant="outline" disabled={busy} onClick={()=>setConfirm({title:'최신 내용으로 다시 불러올까요?',body:'현재 저장하지 않은 입력은 사라집니다. 필요한 내용을 먼저 복사해 두세요.',action:()=>void reload()})}>최신 내용 불러오기</Button>}</div>}
-    <Tabs value={tab} onValueChange={v=>{if(!busy){setTab(v);}}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger></TabsList>
+    <Tabs value={tab} onValueChange={v=>{if(!busy&&(!replyDirty||window.confirm('작성 중인 답변을 버리고 이동할까요?')))setTab(v);}} className="admin-tabs"><TabsList variant="line"><TabsTrigger value="import">영상 가져오기</TabsTrigger><TabsTrigger value="home">메인 관리</TabsTrigger><TabsTrigger value="works">작품 관리 <span>{draft.projects.length}</span></TabsTrigger><TabsTrigger value="categories">카테고리</TabsTrigger><TabsTrigger value="profile">소개</TabsTrigger><TabsTrigger value="inquiries">문의 게시판</TabsTrigger></TabsList>
+      <TabsContent value="inquiries"><InquiryInbox disabled={busy} onBusy={setReplying} onEditing={setReplyDirty}/></TabsContent>
       <TabsContent value="import">
         <VideoImporter batch={{projects:draft.projects,blocked:busy||dirty||!!pending||conflict||!ready,submit:addFolder,writeDrafts,review:reviewDraft}} storageKey={draftKey+':video'} remember={remember} categories={categories}
           catalog={catalog} entry={entry} onConnect={connectList} sourceConfigured={connected} openSettings={()=>setShowConnection(true)}
